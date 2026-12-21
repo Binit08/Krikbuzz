@@ -1,11 +1,12 @@
 import { Links } from "./explore";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   ArrowUpRight,
   CalendarDays,
   Trophy,
-  Flame,
-  ThumbsUp,
+  Send,
+  Smile,
+  User,
 } from "lucide-react";
 
 export function Home({ watch }: { watch: () => void }) {
@@ -284,51 +285,125 @@ export function Scorecard({ stats }: { stats: boolean }) {
   );
 }
 
+export type FanMessage = { text: string; time: string };
+function OwnMessage({
+  text,
+  time,
+  reactions = false,
+}: FanMessage & { reactions?: boolean }) {
+  const [likes, setLikes] = useState([false, false]);
+  return (
+    <div className="chatLine outgoing">
+      <span className="portrait">
+        <User size={22} />
+      </span>
+      <div>
+        <div className="bubble">{text}</div>
+        <div className="metadata">
+          {reactions &&
+            ["🔥", "🏏"].map((emoji, i) => (
+              <button
+                key={emoji}
+                aria-label={i ? "Cricket" : "Fire"}
+                aria-pressed={likes[i]}
+                onClick={() =>
+                  setLikes((prev) => prev.map((x, j) => (j === i ? !x : x)))
+                }
+              >
+                {emoji} {[4, 12][i] + Number(likes[i])}
+              </button>
+            ))}
+          <time>{time}</time>
+        </div>
+      </div>
+    </div>
+  );
+}
 export function Fans({
   messages,
   send,
 }: {
-  messages: string[];
-  send: (text: string) => void;
+  messages: FanMessage[];
+  send: (message: FanMessage) => void;
 }) {
-  const [likes, setLikes] = useState([false, false]);
   const [notice, report] = useState("");
   const [times, update] = useState<number[]>([]);
+  const [picker, toggle] = useState(false);
+  const [unread, setUnread] = useState(true);
+  const input = useRef<HTMLInputElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (messages.length && log.current)
+      log.current.scrollTop = log.current.scrollHeight;
+  }, [messages.length]);
   return (
-    <section className="panel fans">
-      <h2>Fan chat</h2>
-      <small>Local demo · Only you see new messages</small>
-      <p>
-        <b>Expert Raj</b> · 16:44
-        <br />
-        Australia need a wicket now.
-      </p>
-      <p>Should India push for another six or rotate the strike?</p>
-      {[Flame, ThumbsUp].map((Icon, i) => (
-        <button
-          key={i}
-          aria-label={i ? "Like" : "Fire"}
-          aria-pressed={likes[i]}
-          onClick={() => setLikes(likes.map((x, j) => (i === j ? !x : x)))}
-        >
-          <Icon size={16} />
-          {[4, 12][i] + Number(likes[i])}
-        </button>
-      ))}
-      <p>
-        <b>CricketFan99</b> · 16:46
-        <br />
-        Rao is untouchable today! Another six coming up.
-      </p>
-      {messages.map((m, i) => (
-        <p key={i}>
-          <b>You</b>
-          <br />
-          {m}
-        </p>
-      ))}
+    <section className="fans" aria-label="Fan chat">
+      <div className="fanTitle">
+        <h2>Fan Chat</h2>
+        {unread && (
+          <button
+            aria-label="Mark sample messages read"
+            onClick={() => setUnread(false)}
+          >
+            12 NEW
+          </button>
+        )}
+        <span>Moderated</span>
+      </div>
+      <div className="thread" ref={log} role="log" aria-label="Match messages">
+        <div className="chatLine expert">
+          <img className="portrait" src="/raj.jpg" alt="" />
+          <div>
+            <div className="bubble">
+              <b>Expert Raj</b>Rao's strike rate against spin is 142. Expect a
+              change from the captain soon. Australia needs a wicket now.
+            </div>
+            <time>16:44</time>
+          </div>
+        </div>
+        <OwnMessage
+          text="What if Kohli comes in at 5? Surely he's the anchor we need if Rao falls."
+          time="16:45"
+          reactions
+        />
+        <div className="chatLine">
+          <img className="portrait" src="/fan.jpg" alt="" />
+          <div>
+            <div className="bubble">
+              <b>CricketFan99</b>Rao is untouchable today! Another 6 coming up.
+            </div>
+            <time>16:46</time>
+          </div>
+        </div>
+        {messages.map((m, i) => (
+          <OwnMessage key={i} {...m} />
+        ))}
+      </div>
+      {picker && (
+        <div className="emojiMenu">
+          {["🔥", "🏏", "👏", "😂", "❤️", "🙌"].map((emoji) => (
+            <button
+              key={emoji}
+              onClick={() => {
+                const field = input.current;
+                if (field && field.value.length + emoji.length <= 250)
+                  field.setRangeText(
+                    emoji,
+                    field.selectionStart ?? 0,
+                    field.selectionEnd ?? 0,
+                    "end",
+                  );
+                toggle(false);
+                field?.focus();
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
       <form
-        className="row"
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -343,18 +418,38 @@ export function Fans({
             return report("Message blocked by demo filter. Please rephrase.");
           report("");
           update([...recent, now]);
-          send(text);
+          send({
+            text,
+            time: new Date(now).toLocaleTimeString("en-GB", {
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+          });
+          setUnread(false);
+          toggle(false);
           form.reset();
         }}
       >
+        <button
+          type="button"
+          aria-label="Choose emoji"
+          aria-expanded={picker}
+          onClick={() => toggle(!picker)}
+        >
+          <Smile />
+        </button>
         <input
+          ref={input}
           name="text"
           aria-label="Fan message"
-          placeholder="Write a message…"
+          placeholder="Join the conversation…"
           maxLength={250}
         />
-        <button>Send</button>
+        <button aria-label="Send message">
+          <Send size={20} />
+        </button>
       </form>
+      <small>Local demo · Sample chat and filter</small>
       <p role="status" hidden={!notice}>
         {notice}
       </p>

@@ -1,7 +1,7 @@
 "use client";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
-import { Home, Scorecard, Fans } from "./screens";
+import { Home, Scorecard, Fans, type FanMessage } from "./screens";
 import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
@@ -229,7 +229,7 @@ export default function Match() {
   const [ask, setAsk] = useState(true);
   const [query, search] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
-  const [messages, setMessages] = useState<string[]>([]);
+  const [messages, setMessages] = useState<FanMessage[]>([]);
   const [view, select] = useState<View | null>(null);
   const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
   useEffect(() => {

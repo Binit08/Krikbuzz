@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
-  await page.goto("http://127.0.0.1:3102", { waitUntil: "networkidle" });
+  await page.goto("http://127.0.0.1:3103", { waitUntil: "networkidle" });
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const size = await page.evaluate(
@@ -41,8 +41,21 @@ try {
         assert.match(await page.locator(".tables").innerText(), /185/);
       }
       if (view === "fans") {
+        const fire = page.getByRole("button", { name: "Fire", exact: true });
+        await fire.click();
+        assert.match(await fire.innerText(), /5/);
+        await fire.click();
         await page.getByLabel("Fan message").fill("Great six!");
-        await page.locator(".fans form button").click();
+        await page.getByLabel("Choose emoji").click();
+        await page.locator(".emojiMenu button").first().click();
+        assert.match(await page.getByLabel("Fan message").inputValue(), /🔥/);
+        if (width === 390 || width === 1440)
+          await page
+            .locator(".fans")
+            .screenshot({ path: "/private/tmp/kbchat" + width + ".png" });
+        await page
+          .locator('.fans form button[aria-label="Send message"]')
+          .click();
         assert.match(await page.locator(".fans").innerText(), /Great six!/);
       }
     }
@@ -82,10 +95,10 @@ try {
     }
     console.log(width, "all pages passed");
   }
-  await page.goto("http://127.0.0.1:3102/#scenario");
+  await page.goto("http://127.0.0.1:3103/#scenario");
   await page.locator("input[type=range]").press("Home");
   await page.getByText("16.29").waitFor({ timeout: 3000 });
-  await page.goto("http://127.0.0.1:3102/#ask");
+  await page.goto("http://127.0.0.1:3103/#ask");
   await page.getByText("How fast must India score?").first().click();
   await page.getByText(/38 × 6/).waitFor({ timeout: 3000 });
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
