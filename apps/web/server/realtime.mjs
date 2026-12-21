@@ -97,6 +97,12 @@ export function realtime(server, pool, fallbackUpgrade) {
     let db;
     try {
       db = await pool.connect();
+      db.once("error", () => {
+        if (listener === db) {
+          db.release(true);
+          listener = null;
+        }
+      });
       await db.query(
         "LISTEN krikbuzz_balls; LISTEN krikbuzz_chat; LISTEN krikbuzz_commentary",
       );
@@ -115,10 +121,6 @@ export function realtime(server, pool, fallbackUpgrade) {
             })
             .catch(() => {});
         } else pump();
-      });
-      db.once("error", () => {
-        db.release(true);
-        listener = null;
       });
     } catch {
       db?.release(true);
@@ -161,6 +163,7 @@ export function realtime(server, pool, fallbackUpgrade) {
         .catch(() => ws.close(1011));
     });
   });
+  void listen();
   const poll = setInterval(() => {
     pump();
     void listen();

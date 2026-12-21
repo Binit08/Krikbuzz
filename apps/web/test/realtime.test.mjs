@@ -7,10 +7,13 @@ import { performance } from "node:perf_hooks";
 import { WebSocket } from "ws";
 import { database, migrate } from "../server/db.mjs";
 import { advance, initialiseMatch, matchSchema } from "../server/matches.mjs";
+import { redisBus } from "../server/redis.mjs";
 import { realtime } from "../server/realtime.mjs";
 
+const fanCount = Number(process.env.TEST_FAN_COUNT ?? 50);
 test(
-  "50 clients receive each delivery within one second and replay in order",
+  fanCount +
+    " clients receive each delivery within one second and replay in order",
   { skip: !process.env.TEST_DATABASE_URL, timeout: 12000 },
   async (t) => {
     const url = new URL(process.env.TEST_DATABASE_URL);
@@ -23,8 +26,9 @@ test(
     const clients = [];
     t.after(async () => {
       for (const client of clients) client.terminate();
-      for (const { server, stream } of servers) {
+      for (const { server, stream, bus } of servers) {
         await stream.close();
+        await bus.close();
         await new Promise((resolve) => server.close(resolve));
       }
       await pool.end();
@@ -40,7 +44,8 @@ test(
       );
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
-      servers.push({ server, stream });
+      const bus = redisBus(process.env.TEST_REDIS_URL, stream.pump, schema);
+      servers.push({ server, stream, bus });
     }
     function connect(index, since = 0) {
       const port = servers[index].server.address().port;
@@ -60,12 +65,13 @@ test(
       });
     }
     const fans = await Promise.all(
-      Array.from({ length: 50 }, (_, index) => connect(index % 2)),
+      Array.from({ length: fanCount }, (_, index) => connect(index % 2)),
     );
     const latencies = [];
     for (let seq = 1; seq <= 5; seq++) {
       const at = performance.now();
       await advance(pool, 0);
+      if (seq <= 3) void servers[0].bus.publication(seq);
       await Promise.all(
         fans.map(({ received, ws }) =>
           received.length >= seq

@@ -123,6 +123,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let active = true;
     let socket: WebSocket | undefined;
     let timer: ReturnType<typeof setTimeout>;
+    let watchdog: ReturnType<typeof setTimeout>;
     let last = 0;
     let synced = false;
     let recovering = false;
@@ -150,6 +151,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       }).toString();
       const ws = new WebSocket(url);
       socket = ws;
+      watchdog = setTimeout(() => ws.close(), 12000);
       ws.onmessage = ({ data }) => {
         if (!active || socket !== ws) return;
         const event = JSON.parse(data);
@@ -161,6 +163,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           setBalls(feed);
         }
         if (event.type === "score_update") {
+          clearTimeout(watchdog);
+          watchdog = setTimeout(() => ws.close(), 12000);
           if (recovering && event.match.seq > reconnectCursor)
             setMissed({ from: reconnectCursor, to: event.match.seq });
           setMatch(event.match);
@@ -178,6 +182,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         }
       };
       ws.onclose = (event) => {
+        clearTimeout(watchdog);
         if (!active || socket !== ws) return;
         socket = undefined;
         if (event.code === 1008) {
@@ -231,6 +236,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
       clearTimeout(timer);
+      clearTimeout(watchdog);
       socket?.close();
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);

@@ -2,7 +2,11 @@ import pg from "pg";
 
 export function database(connectionString) {
   if (!connectionString) throw new Error("DATABASE_URL is required");
-  const pool = new pg.Pool({ connectionString });
+  const pool = new pg.Pool({
+    connectionString,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 5000,
+  });
   pool.on("error", (error) =>
     console.error("PostgreSQL connection error", error.message),
   );

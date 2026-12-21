@@ -17,6 +17,7 @@ import { chatSchema } from "./server/chat.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
+import { redisBus } from "./server/redis.mjs";
 import { realtime } from "./server/realtime.mjs";
 import { api } from "./server/api.mjs";
 
@@ -56,13 +57,17 @@ const server = createServer((request, response) => {
     });
 });
 const stream = realtime(server, pool, app.getUpgradeHandler());
+const bus = redisBus(process.env.REDIS_URL, stream.pump);
 async function deliver(gap) {
   const ball = await advance(pool, gap, async (db, ball) => {
     await settlePredictions(db, ball);
     await enqueueCommentary(db, ball);
     await enqueuePush(db, ball);
   });
-  if (ball) stream.pump();
+  if (ball) {
+    stream.pump();
+    void bus.publication(ball.seq);
+  }
   return ball;
 }
 let stepping = false;
@@ -104,10 +109,9 @@ setInterval(async () => {
 }, 1000).unref();
 const instance = process.env.RAILWAY_REPLICA_ID || randomUUID();
 function recordMetrics() {
-  void updateMetrics(pool, instance, stream, commentaryMetrics, {
-    ready: () => false,
-  }).catch((error) =>
-    console.error("Could not record instance metrics", error.message),
+  void updateMetrics(pool, instance, stream, commentaryMetrics, bus).catch(
+    (error) =>
+      console.error("Could not record instance metrics", error.message),
   );
 }
 recordMetrics();
