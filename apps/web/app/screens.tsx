@@ -1,3 +1,9 @@
+import {
+  type Innings as MatchInnings,
+  type MatchState,
+  oversText,
+  useLive,
+} from "./live";
 import { Links } from "./explore";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -11,6 +17,8 @@ import {
 
 export function Home({ watch }: { watch: () => void }) {
   const [detail, setDetail] = useState("");
+  const { match } = useLive();
+  const live = match?.innings.at(-1);
   return (
     <main className="discovery">
       <p>
@@ -20,10 +28,24 @@ export function Home({ watch }: { watch: () => void }) {
       <section className="hero panel">
         <small>● Live match · T20</small>
         <h1>
-          IND 148/3 <span>16.4 Overs</span>
+          {live
+            ? live.batting.code + " " + live.runs + "/" + live.wickets
+            : "India vs Australia"}{" "}
+          {match && <span>{match.overs} Overs</span>}
         </h1>
-        <h3>India need 38 off 20 balls</h3>
-        <p>Target 186 · AUS 185/6 (20.0)</p>
+        {match && live && (
+          <h3>
+            {match.result ||
+              (match.needed === null
+                ? live.batting.name + " batting first"
+                : live.batting.name +
+                  " need " +
+                  match.needed +
+                  " off " +
+                  match.remaining +
+                  " balls")}
+          </h3>
+        )}
         <button onClick={watch}>
           Watch live <ArrowUpRight />
         </button>
@@ -80,7 +102,7 @@ export function Home({ watch }: { watch: () => void }) {
 }
 
 type Bat = [string, string, number, number, number, number];
-type Bowl = [string, number, number, number];
+type Bowl = [string, number, number, number, number?];
 type Innings = {
   team: string;
   total: string;
@@ -162,9 +184,89 @@ export const innings: Innings[] = [
     ],
   },
 ];
-export function Scorecard({ stats }: { stats: boolean }) {
-  const [index, setIndex] = useState(0);
-  const data = innings[index];
+function displayInnings(inn: MatchInnings): Innings {
+  return {
+    team: inn.batting.name,
+    total: inn.runs + "/" + inn.wickets + " (" + oversText(inn.legal) + ")",
+    bat: inn.bat
+      .slice(0, inn.next)
+      .map((batter) => [
+        batter.name,
+        batter.dismissal ?? "not out",
+        batter.runs,
+        batter.balls,
+        batter.fours,
+        batter.sixes,
+      ]),
+    bowl: inn.bowl
+      .filter((bowler) => bowler.balls || bowler.runs)
+      .map((bowler) => [
+        bowler.name,
+        bowler.balls,
+        bowler.runs,
+        bowler.wickets,
+        bowler.maidens,
+      ]),
+    extras:
+      Object.entries(inn.extras)
+        .filter(([, runs]) => runs)
+        .map(([kind, runs]) => runs + " " + kind)
+        .join(", ") || "0",
+    falls: inn.falls.map(
+      (fall) =>
+        fall.wickets +
+        "–" +
+        fall.runs +
+        " " +
+        fall.name +
+        " (" +
+        fall.overs +
+        ")",
+    ),
+    stands: [
+      ...inn.partnerships.map(
+        (stand) =>
+          stand.batters.join(" & ") +
+          " · " +
+          stand.runs +
+          " (" +
+          stand.balls +
+          ")",
+      ),
+      ...(inn.wickets < 10
+        ? [
+            inn.bat[inn.striker].name +
+              " & " +
+              inn.bat[inn.partner].name +
+              " · " +
+              inn.standRuns +
+              " (" +
+              inn.standBalls +
+              ")",
+          ]
+        : []),
+    ],
+    overs: inn.overTotals,
+  };
+}
+
+export function Scorecard({
+  stats,
+  saved,
+}: {
+  stats: boolean;
+  saved?: MatchState;
+}) {
+  const live = useLive();
+  const match = saved ?? live.match;
+  const [selection, setIndex] = useState<number | null>(null);
+  if (!match)
+    return <p role="status">Scorecard unavailable. Waiting for match data.</p>;
+  const index = Math.min(
+    selection ?? match.active - 1,
+    match.innings.length - 1,
+  );
+  const data = displayInnings(match.innings[index]);
   const tables = (
     <div className="tables">
       <section>
@@ -190,7 +292,7 @@ export function Scorecard({ stats }: { stats: boolean }) {
                 <td>{b}</td>
                 <td>{f}</td>
                 <td>{s}</td>
-                <td>{((100 * r) / b).toFixed(2)}</td>
+                <td>{b ? ((100 * r) / b).toFixed(2) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -213,16 +315,16 @@ export function Scorecard({ stats }: { stats: boolean }) {
             </tr>
           </thead>
           <tbody>
-            {data.bowl.map(([name, b, r, w]) => (
+            {data.bowl.map(([name, b, r, w, maidens]) => (
               <tr key={name}>
                 <th scope="row">{name}</th>
                 <td>
                   {Math.floor(b / 6)}.{b % 6}
                 </td>
-                <td>0</td>
+                <td>{maidens ?? 0}</td>
                 <td>{r}</td>
                 <td>{w}</td>
-                <td>{((6 * r) / b).toFixed(2)}</td>
+                <td>{b ? ((6 * r) / b).toFixed(2) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -232,14 +334,6 @@ export function Scorecard({ stats }: { stats: boolean }) {
   );
   const insights = (
     <div className="insights">
-      <section className="panel">
-        <h3>Win probability</h3>
-        <div className="prob">
-          IND 60% <span>AUS 40%</span>
-        </div>
-        <small>Illustrative estimate</small>
-        <p>India need 38 from 20 balls.</p>
-      </section>
       <section className="panel">
         <h3>Over-by-over runs</h3>
         <div className="bars">
@@ -251,7 +345,6 @@ export function Scorecard({ stats }: { stats: boolean }) {
         </div>
         <small>
           {data.team} · Overs 1–{data.overs.length}
-          {index === 0 ? " · 17 in progress" : ""}
         </small>
       </section>
       {["Partnerships", "Fall of wickets"].map((title, i) => (
@@ -267,13 +360,13 @@ export function Scorecard({ stats }: { stats: boolean }) {
   return (
     <>
       <div className="innings">
-        {["India · 2nd Inn", "Australia · 1st Inn"].map((x, i) => (
+        {match.innings.map(({ batting }, i) => (
           <button
-            key={x}
+            key={batting.code}
             aria-pressed={index === i}
             onClick={() => setIndex(i)}
           >
-            {x}
+            {batting.name} · Innings {i + 1}
           </button>
         ))}
       </div>

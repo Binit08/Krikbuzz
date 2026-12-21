@@ -1,0 +1,218 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { requestJson } from "./session";
+
+export type Ball = {
+  seq: number;
+  cycle: number;
+  innings: number;
+  over: number;
+  delivery: string;
+  legal: boolean;
+  runs: number;
+  batRuns: number;
+  extra: string | null;
+  wicket: string | null;
+  batsman: string;
+  bowler: string;
+  commentary: string;
+  at: string;
+};
+type Team = { name: string; code: string; players: string[] };
+type Batter = {
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  dismissal: string | null;
+};
+type Bowler = {
+  name: string;
+  balls: number;
+  runs: number;
+  wickets: number;
+  maidens: number;
+};
+export type Innings = {
+  batting: Team;
+  fielding: Team;
+  target: number | null;
+  runs: number;
+  wickets: number;
+  legal: number;
+  striker: number;
+  partner: number;
+  next: number;
+  standRuns: number;
+  standBalls: number;
+  bat: Batter[];
+  bowl: Bowler[];
+  extras: Record<string, number>;
+  falls: {
+    name: string;
+    runs: number;
+    wickets: number;
+    overs: string;
+    seq: number;
+  }[];
+  partnerships: { batters: string[]; runs: number; balls: number }[];
+  timeline: { balls: number; runs: number; seq: number }[];
+  overTotals: number[];
+};
+export type MatchState = {
+  id: string;
+  cycle: number;
+  toss: string;
+  innings: Innings[];
+  result: string | null;
+  seq: number;
+  at: string;
+  active: number;
+  remaining: number;
+  needed: number | null;
+  overs: string;
+  crr: number;
+  rrr: number | null;
+  predictionOver: number | null;
+};
+type Live = {
+  match: MatchState | null;
+  balls: Ball[];
+  status: string;
+  missed: { from: number; to: number } | null;
+};
+const LiveContext = createContext<Live>({
+  match: null,
+  balls: [],
+  status: "Connecting",
+  missed: null,
+});
+
+export const oversText = (balls: number) =>
+  Math.floor(balls / 6) + "." + (balls % 6);
+export const ballMark = (ball: Ball) =>
+  ball.wicket
+    ? "W"
+    : ball.extra
+      ? ball.runs +
+        " " +
+        ({ wide: "wd", noBall: "nb", bye: "b", legBye: "lb" }[ball.extra] ||
+          ball.extra)
+      : String(ball.runs || "•");
+export const ist = (at: string) =>
+  new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    timeStyle: "medium",
+    dateStyle: "medium",
+  }).format(new Date(at)) + " IST";
+
+export function LiveProvider({ children }: { children: ReactNode }) {
+  const [match, setMatch] = useState<MatchState | null>(null);
+  const [balls, setBalls] = useState<Ball[]>([]);
+  const [status, setStatus] = useState("Connecting");
+  const [missed, setMissed] = useState<Live["missed"]>(null);
+  useEffect(() => {
+    let active = true;
+    let socket: WebSocket | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    let last = 0;
+    let synced = false;
+    let recovering = false;
+    let reconnectCursor = 0;
+    let delay = 500;
+    let feed: Ball[] = [];
+    function add(ball: Ball) {
+      if (ball.seq !== last + 1) {
+        socket?.close();
+        return;
+      }
+      last = ball.seq;
+      feed = [...feed.slice(-59), ball];
+    }
+    function connect() {
+      clearTimeout(timer);
+      if (!active || !navigator.onLine || socket) return;
+      reconnectCursor = last;
+      const url = new URL("/ws", location.href);
+      url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      url.search = new URLSearchParams({
+        matchId: "demo",
+        since: String(last),
+      }).toString();
+      const ws = new WebSocket(url);
+      socket = ws;
+      ws.onmessage = ({ data }) => {
+        if (!active || socket !== ws) return;
+        const event = JSON.parse(data);
+        if (event.type === "ball") add(event);
+        if (event.type === "score_update") {
+          if (recovering && event.match.seq > reconnectCursor)
+            setMissed({ from: reconnectCursor, to: event.match.seq });
+          setMatch(event.match);
+          setBalls(feed);
+          setStatus("Live");
+          synced = true;
+          recovering = false;
+          delay = 500;
+        } else if (event.type !== "ball") {
+          window.dispatchEvent(
+            new CustomEvent("kb:" + event.type, { detail: event }),
+          );
+        }
+      };
+      ws.onclose = (event) => {
+        if (!active || socket !== ws) return;
+        socket = undefined;
+        if (event.code === 1008) {
+          last = 0;
+          feed = [];
+        }
+        recovering ||= synced;
+        setStatus(navigator.onLine ? "Reconnecting" : "Offline");
+        timer = setTimeout(connect, delay);
+        delay = Math.min(5000, 2 * delay);
+      };
+    }
+    function offline() {
+      setStatus("Offline");
+      socket?.close();
+    }
+    window.addEventListener("offline", offline);
+    async function start() {
+      try {
+        const { balls } = await requestJson<{ balls: Ball[] }>(
+          "/api/matches/demo/commentary",
+        );
+        if (!active) return;
+        feed = balls;
+        last = feed.at(-1)?.seq ?? 0;
+      } catch {
+        // A socket can recover directly from the delivery log.
+      }
+      if (!navigator.onLine) setStatus("Offline");
+      connect();
+    }
+    void start();
+    window.addEventListener("online", connect);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      socket?.close();
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", connect);
+    };
+  }, []);
+  return (
+    <LiveContext.Provider value={{ match, balls, status, missed }}>
+      {children}
+    </LiveContext.Provider>
+  );
+}
+
+export const useLive = () => useContext(LiveContext);

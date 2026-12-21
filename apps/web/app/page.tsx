@@ -1,4 +1,5 @@
 "use client";
+import { LiveProvider, useLive, ballMark, oversText } from "./live";
 import { SessionProvider } from "./session";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
@@ -21,15 +22,6 @@ import {
   X,
 } from "lucide-react";
 
-const balls = [
-  ["2", "Rao comes back for two."],
-  ["4", "Rao drives through cover for four."],
-  ["•", "Defended back to the bowler. Rao manages to squeeze it out."],
-  [
-    "6",
-    "Massive strike! Rao skips down the track and hammers this over long-on. 38 needed from 20.",
-  ],
-];
 const menu = {
   Home: House,
   Live: Tv,
@@ -38,33 +30,60 @@ const menu = {
   Me: User,
 };
 const tabs = ["Live Match", "Scorecard", "Player Stats", "Predictions"];
-const players = [
-  ["Aarav Rao", "67* (42)", "159.5"],
-  ["Dev Shah", "24 (15)", "160.0"],
-];
-
 function Score() {
+  const { match, status } = useLive();
+  if (!match)
+    return (
+      <section className="score">
+        <h1>
+          {status === "Offline"
+            ? "Score unavailable offline"
+            : "Loading score…"}
+        </h1>
+      </section>
+    );
+  const inn = match.innings.at(-1)!;
+  const first = match.innings[0];
   return (
     <section className="score">
       <div>
         <div>
           <h1>
-            IND 148/3 <span>16.4 Overs</span>
+            {inn.batting.code} {inn.runs}/{inn.wickets}{" "}
+            <span>{match.overs} Overs</span>
           </h1>
           <div className="chase">
-            <strong>India need 38 off 20 balls</strong>
-            <div>
-              <small>Target 186</small>AUS 185/6 (20.0)
-            </div>
+            <strong>
+              {match.result ||
+                (match.needed === null
+                  ? inn.batting.name + " batting first"
+                  : inn.batting.name +
+                    " need " +
+                    match.needed +
+                    " off " +
+                    match.remaining +
+                    " balls")}
+            </strong>
+            {inn.target !== null && (
+              <div>
+                <small>Target {inn.target}</small>
+                {first.batting.code} {first.runs}/{first.wickets} (
+                {oversText(first.legal)})
+              </div>
+            )}
           </div>
         </div>
         <div className="rates">
           <div>
-            <small>Curr RR</small>8.88
+            <small>Curr RR</small>
+            {match.crr.toFixed(2)}
           </div>
-          <div>
-            <small>Req RR</small>11.40
-          </div>
+          {match.rrr !== null && (
+            <div>
+              <small>Req RR</small>
+              {match.rrr.toFixed(2)}
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -72,6 +91,8 @@ function Score() {
 }
 
 function Radio() {
+  const { balls } = useLive();
+  const commentary = balls.at(-1)?.commentary;
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
@@ -85,7 +106,8 @@ function Radio() {
       setPlaying(false);
       return;
     }
-    const voice = new SpeechSynthesisUtterance(balls[3][1]);
+    if (!commentary) return;
+    const voice = new SpeechSynthesisUtterance(commentary);
     voice.lang = "en-IN";
     voice.onend = () => setPlaying(false);
     voice.onerror = (e) => {
@@ -102,6 +124,7 @@ function Radio() {
           className="round"
           aria-label={playing ? "Stop commentary" : "Read latest ball aloud"}
           onClick={toggle}
+          disabled={!commentary}
         >
           {playing ? <Square /> : <Play />}
         </button>
@@ -225,12 +248,25 @@ function Conversation({
 export default function Page() {
   return (
     <SessionProvider>
-      <Match />
+      <LiveProvider>
+        <Match />
+      </LiveProvider>
     </SessionProvider>
   );
 }
 
 function Match() {
+  const { match, balls, status, missed } = useLive();
+  const inn = match?.innings.at(-1);
+  const players = inn ? [inn.bat[inn.striker], inn.bat[inn.partner]] : [];
+  const overNumber = inn ? Math.floor(inn.legal / 6) + 1 : 1;
+  const currentOver = balls.filter(
+    (ball) =>
+      ball.cycle === match?.cycle &&
+      ball.innings === match.active &&
+      ball.over === overNumber,
+  );
+  const bowler = inn?.bowl[(overNumber - 1) % inn.bowl.length];
   const [pick, setPick] = useState("");
   const [locked, lock] = useState(false);
   const [tab, setTab] = useState(0);
@@ -323,7 +359,9 @@ function Match() {
             </button>
           ))}
         </nav>
-        <span className="status">Demo</span>
+        <span className="status" role="status">
+          {status}
+        </span>
         <button
           className="desktop"
           aria-label="Search commentary"
@@ -355,10 +393,23 @@ function Match() {
             <Score />
           ) : (
             <div className="compact">
-              <strong>IND 148/3</strong>
-              <mark>LIVE</mark>
-              <span>16.4 Overs · Target 186</span>
-              <b>CRR 8.88　 RRR 11.40</b>
+              <strong>
+                {inn
+                  ? inn.batting.code + " " + inn.runs + "/" + inn.wickets
+                  : "Score loading"}
+              </strong>
+              <mark>{status}</mark>
+              {match && (
+                <span>
+                  {match.overs} Overs{inn?.target && " · Target " + inn.target}
+                </span>
+              )}
+              {match && (
+                <b>
+                  CRR {match.crr.toFixed(2)}
+                  {match.rrr !== null && "　 RRR " + match.rrr.toFixed(2)}
+                </b>
+              )}
             </div>
           )}
           <div className={tab === 0 ? "grid" : "subpage"}>
@@ -378,50 +429,80 @@ function Match() {
               {tab === 0 && (
                 <>
                   <div className="players">
-                    {players.map(([name, runs, sr], i) => (
+                    {players.map(({ name, runs, balls }, i) => (
                       <div key={name}>
                         <div>
                           <h3>
                             {name} {!i && <mark>STR</mark>}
                           </h3>
-                          <strong>{runs}</strong>
+                          <strong>
+                            {runs} ({balls})
+                          </strong>
                         </div>
-                        <small>S/R {sr}</small>
+                        <small>
+                          S/R {balls ? ((100 * runs) / balls).toFixed(1) : "–"}
+                        </small>
                       </div>
                     ))}
                   </div>
                   <section className="over">
                     <small>This over</small>
                     <div className="row">
-                      {[...balls.map((b) => b[0]), "", ""].map((v, i) => (
+                      {[
+                        ...currentOver.map(ballMark),
+                        ...Array(
+                          Math.max(
+                            0,
+                            6 - currentOver.filter((ball) => ball.legal).length,
+                          ),
+                        ).fill(""),
+                      ].map((v, i) => (
                         <span key={i}>{v}</span>
                       ))}
                     </div>
                     <div>
-                      Liam Cole<small>3.4–0–35–1</small>
+                      {bowler?.name}
+                      <small>
+                        {bowler &&
+                          [
+                            oversText(bowler.balls),
+                            bowler.maidens,
+                            bowler.runs,
+                            bowler.wickets,
+                          ].join("–")}
+                      </small>
                     </div>
                   </section>
                   <div className="mobile">
                     <Radio />
                   </div>
                   <Links to={["radio", "rewind", "summary"]} />
+                  {missed && <a href="#rewind">See what you missed</a>}
                   <div className="row feed">
                     <h2>Live feed</h2>
                     <button onClick={() => open("Live")}>Go live</button>
                   </div>
                   {balls
-                    .map(([v, line], i) => (
-                      <div key={i} className="delivery">
-                        <strong>{v}</strong>
+                    .slice()
+                    .reverse()
+                    .map((ball) => (
+                      <div
+                        key={ball.seq}
+                        className="delivery"
+                        id={"ball-" + ball.seq}
+                      >
+                        <strong>{ballMark(ball)}</strong>
                         <div>
                           <h3>
-                            16.{i + 1} <small>Liam Cole to Aarav Rao</small>
+                            {ball.delivery}{" "}
+                            <small>
+                              {ball.bowler} to {ball.batsman}
+                            </small>
                           </h3>
-                          <p>{line}</p>
+                          <p>{ball.commentary}</p>
                         </div>
                       </div>
-                    ))
-                    .reverse()}
+                    ))}
                 </>
               )}
               {(tab === 1 || tab === 2) && (
@@ -470,9 +551,11 @@ function Match() {
               onChange={(e) => search(e.target.value)}
             />
             {balls
-              .filter((b) => b[1].toLowerCase().includes(query.toLowerCase()))
+              .filter((ball) =>
+                ball.commentary.toLowerCase().includes(query.toLowerCase()),
+              )
               .map((b) => (
-                <p key={b[0]}>{b[1]}</p>
+                <p key={b.seq}>{b.commentary}</p>
               ))}
           </>
         )}
