@@ -1,0 +1,201 @@
+.flow {
+  max-width: 1180px;
+  padding: 44px 32px 110px;
+}
+.flowTitle {
+  margin-bottom: 30px;
+}
+.flowTitle h1 {
+  font: clamp(32px, 5vw, 64px)/1.08 "Archivo Black";
+  letter-spacing: -0.06em;
+  text-transform: uppercase;
+  margin-top: 10px;
+}
+.spread {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+.tile {
+  background: #fff;
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow);
+  border-radius: 28px;
+  padding: clamp(20px, 3vw, 38px);
+  overflow-wrap: anywhere;
+}
+.tile > * + * {
+  margin-top: 18px;
+}
+.tile h2 {
+  font-size: clamp(24px, 3vw, 38px);
+  line-height: 1.05;
+}
+.tile p {
+  line-height: 1.55;
+  font-size: 17px;
+}
+.tile svg {
+  vertical-align: middle;
+  max-width: 100%;
+}
+.tile small {
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.tile .lucide-trophy,
+.tile .lucide-radio,
+.tile .lucide-bell,
+.tile .lucide-activity {
+  display: block;
+}
+.green {
+  background: var(--mint);
+}
+.gold {
+  background: #ffe680;
+}
+.lilac {
+  background: #ded2ff;
+}
+.peach {
+  background: #ffd6b5;
+}
+.tile button,
+.journeys a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px solid var(--ink);
+  background: white;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 30px;
+  text-decoration: none;
+  margin-right: 5px;
+}
+.tile button.primary,
+.tile button[aria-pressed="true"],
+.tile button:hover,
+.journeys a:hover {
+  background: var(--lime);
+  box-shadow: 2px 2px var(--ink);
+}
+.tile button:disabled {
+  opacity: 0.65;
+}
+.tile a {
+  color: inherit;
+  font-weight: bold;
+}
+.tile > a {
+  display: block;
+}
+.tile label {
+  display: block;
+  font-weight: 700;
+}
+.tile input:not([type="checkbox"]),
+.tile select {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  accent-color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  border: 1px solid;
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px;
+}
+.tile input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--ink);
+}
+.tile form button {
+  margin-top: 12px;
+}
+.journeys {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.journeys a {
+  margin: 0;
+  font-size: 14px;
+}
+.numbers,
+.record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.record {
+  border-bottom: 1px solid #152b0c33;
+  padding: 12px 0;
+  margin-top: 6px;
+}
+.record.mine {
+  background: var(--ink);
+  color: white;
+  border-radius: 14px;
+  padding-inline: 12px;
+}
+.numbers strong {
+  font: 700 clamp(34px, 4vw, 60px) "Barlow Condensed";
+}
+.numbers small {
+  font-size: 12px;
+}
+.tile svg[viewBox="0 0 340 185"],
+.wheel {
+  display: block;
+  width: 100%;
+}
+.wheel {
+  max-height: 290px;
+}
+.snapshot {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.flow details {
+  border-top: 1px solid var(--line);
+  margin-top: 36px;
+  padding: 20px 0;
+}
+.flow summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+@media (max-width: 960px) {
+  .flow {
+    padding: 22px 16px 120px;
+  }
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .tile {
+    border-radius: 22px;
+  }
+  .flowTitle {
+    margin-bottom: 18px;
+  }
+  .journeys {
+    gap: 6px;
+  }
+  .journeys a {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+}
