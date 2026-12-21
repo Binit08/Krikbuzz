@@ -55,3 +55,70 @@ test("summaries require three verified highlights with their own source figures"
     /validation/,
   );
 });
+
+test(
+  "completed innings reuse one stored recap across requests",
+  { skip: !process.env.TEST_DATABASE_URL },
+  async (t) => {
+    const { database, migrate } = await import("../server/db.mjs");
+    const { initialiseMatch, matchSchema } =
+      await import("../server/matches.mjs");
+    const { enqueueInningsSummary, getSummary, processSummary, summarySchema } =
+      await import("../server/summaries.mjs");
+    const { match, nextState, snapshot } =
+      await import("../server/cricket.mjs");
+    const { randomBytes } = await import("node:crypto");
+    const url = new URL(process.env.TEST_DATABASE_URL);
+    const owner = database(url.toString());
+    const schema = "recap_" + randomBytes(6).toString("hex");
+    await owner.query("CREATE SCHEMA " + schema);
+    url.searchParams.set("options", "-c search_path=" + schema);
+    const db = database(url.toString());
+    const original = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = "mock-provider";
+    t.after(async () => {
+      if (original === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = original;
+      await db.end();
+      await owner.query("DROP SCHEMA " + schema + " CASCADE");
+      await owner.end();
+    });
+    await migrate(db, matchSchema + summarySchema);
+    await initialiseMatch(db);
+    let state = match();
+    let ball;
+    for (let seq = 1; seq <= 120; seq++)
+      ({ state, ball } = nextState(
+        state,
+        { bat: 1 },
+        seq,
+        new Date().toISOString(),
+      ));
+    const current = snapshot(state, 120, new Date());
+    await enqueueInningsSummary(db, ball, state);
+    await enqueueInningsSummary(db, ball, state);
+    assert.equal(
+      (await getSummary(db, "demo", current, 1, 1)).source,
+      "pending",
+    );
+    assert.equal((await getSummary(db, "demo", current, 1, 2)).source, "score");
+    const metrics = { aiFailures: 0 };
+    let calls = 0;
+    const write = async (facts) => {
+      calls++;
+      return facts.map(
+        ({ detail }) => "Highlight from the scorecard: " + detail,
+      );
+    };
+    await Promise.all([
+      processSummary(db, metrics, write),
+      processSummary(db, metrics, write),
+    ]);
+    const recap = await getSummary(db, "demo", current, 1, 1);
+    assert.equal(calls, 1);
+    assert.equal(recap.source, "ai");
+    assert.equal(recap.highlights.length, 3);
+    assert.match(recap.highlights[0].detail, /^Highlight from the scorecard/);
+    assert.ok(recap.highlights[0].evidence);
+  },
+);

@@ -100,7 +100,7 @@ export async function advance(pool, interval, settle = async () => {}) {
         snapshot(state, seq, row.clock),
       ]);
     }
-    await settle(client, ball);
+    await settle(client, ball, state);
     await client.query("SELECT pg_notify('krikbuzz_balls', $1)", [String(seq)]);
     return ball;
   });

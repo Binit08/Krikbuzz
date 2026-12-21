@@ -14,6 +14,11 @@ import {
   deliverPush,
 } from "./server/notifications.mjs";
 import { chatSchema } from "./server/chat.mjs";
+import {
+  enqueueInningsSummary,
+  processSummary,
+  summarySchema,
+} from "./server/summaries.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
@@ -33,6 +38,7 @@ await migrate(
     predictionSchema +
     chatSchema +
     commentarySchema +
+    summarySchema +
     pushSchema +
     adminSchema,
 );
@@ -59,10 +65,11 @@ const server = createServer((request, response) => {
 const stream = realtime(server, pool, app.getUpgradeHandler());
 const bus = redisBus(process.env.REDIS_URL, stream.pump);
 async function deliver(gap) {
-  const ball = await advance(pool, gap, async (db, ball) => {
+  const ball = await advance(pool, gap, async (db, ball, state) => {
     await settlePredictions(db, ball);
     await enqueueCommentary(db, ball);
     await enqueuePush(db, ball);
+    await enqueueInningsSummary(db, ball, state);
   });
   if (ball) {
     stream.pump();
@@ -95,6 +102,18 @@ setInterval(async () => {
     commenting = false;
   }
 }, 500).unref();
+let summarising = false;
+setInterval(async () => {
+  if (summarising) return;
+  summarising = true;
+  try {
+    await processSummary(pool, commentaryMetrics);
+  } catch (error) {
+    console.error("Innings summary worker unavailable", error.message);
+  } finally {
+    summarising = false;
+  }
+}, 1000).unref();
 let pushing = false;
 setInterval(async () => {
   if (pushing) return;

@@ -1,3 +1,4 @@
+import { getSummary } from "./summaries.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
 import { writeCommentary } from "./editorial.mjs";
@@ -181,42 +182,6 @@ export function groundedAnswer(question, match, latest) {
   return refusal;
 }
 
-function highlights(inn) {
-  const [leader] = inn.bat
-    .slice(0, inn.next)
-    .sort((a, b) => b.runs - a.runs || a.balls - b.balls);
-  const biggest = Math.max(0, ...inn.overTotals);
-  const over = inn.overTotals.indexOf(biggest) + 1;
-  const [stand] = inn.partnerships.slice().sort((a, b) => b.runs - a.runs);
-  return [
-    {
-      title: "Top batter",
-      detail:
-        leader.name +
-        " · " +
-        leader.runs +
-        " runs from " +
-        leader.balls +
-        " balls",
-      href: "#scorecard",
-    },
-    {
-      title: "Highest-scoring over",
-      detail: over
-        ? "Over " + over + " · " + biggest + " runs"
-        : "No completed overs yet",
-      href: "#stats",
-    },
-    {
-      title: "Partnership",
-      detail: stand
-        ? stand.batters.join(" and ") + " · " + stand.runs + " runs"
-        : "No completed partnerships yet",
-      href: "#scorecard",
-    },
-  ];
-}
-
 export function scenario(match, runs, balls) {
   if (match.needed === null || match.result)
     throw new HttpError(409, "Available during a chase.");
@@ -259,13 +224,10 @@ export async function matchToolsRoute(pool, request, response, url) {
     const position = url.searchParams.has("innings")
       ? cursor(url.searchParams.get("innings"))
       : match.active;
-    const inn = match.innings[position - 1];
-    if (!inn) throw new HttpError(404, "Innings not found.");
-    json(response, {
-      cycle: match.cycle,
-      innings: position,
-      highlights: highlights(inn),
-    });
+    const cycle = url.searchParams.has("cycle")
+      ? cursor(url.searchParams.get("cycle"))
+      : match.cycle;
+    json(response, await getSummary(pool, id, match, cycle, position));
   } else if (resource === "analytics" && request.method === "GET") {
     json(response, { match });
   } else if (resource === "what-if" && request.method === "POST") {

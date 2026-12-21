@@ -5,7 +5,19 @@ import { ist, type MatchState, oversText, useLive } from "./live";
 import { requestJson } from "./session";
 import { Scorecard } from "./screens";
 
-type Highlight = { title: string; detail: string; href: string };
+type Highlight = {
+  title: string;
+  detail: string;
+  evidence: string | null;
+  href: string;
+};
+type Summary = {
+  highlights: Highlight[];
+  cycle: number;
+  innings: number;
+  complete: boolean;
+  source: "score" | "pending" | "ai";
+};
 
 export function useResults() {
   const { match } = useLive();
@@ -35,49 +47,59 @@ export function Results({ view }: { view: View }) {
   const { results, error } = useResults();
   const { match } = useLive();
   const [selected, select] = useState(0);
+  const [archive, setArchive] = useState<{ cycle: number; innings: number }>();
   useEffect(() => {
     function selection() {
       select(Number(location.hash.match(/^#result-(\d+)$/)?.[1] || 0));
+      const historical = location.hash.match(/^#summary-(\d+)-([12])$/);
+      setArchive(
+        historical
+          ? { cycle: Number(historical[1]), innings: Number(historical[2]) }
+          : undefined,
+      );
     }
     selection();
     window.addEventListener("hashchange", selection);
     return () => window.removeEventListener("hashchange", selection);
   }, []);
   const [innings, setInnings] = useState<number>();
-  const [summary, setSummary] = useState<{
-    highlights: Highlight[];
-    cycle: number;
-    innings: number;
-  }>();
+  const [summary, setSummary] = useState<Summary>();
   const [summaryError, setSummaryError] = useState("");
   const active = match?.active ?? 1;
-  const position = Math.min(
-    innings ?? (match?.result ? active : Math.max(1, active - 1)),
-    active,
-  );
-  const complete = !!match?.result || active > position;
-  const cycle = match?.cycle;
+  const position =
+    archive?.innings ??
+    Math.min(
+      innings ?? (match?.result ? active : Math.max(1, active - 1)),
+      active,
+    );
+  const complete = !!archive || !!match?.result || active > position;
+  const cycle = archive?.cycle ?? match?.cycle;
   useEffect(() => {
     if (view !== "summary" || cycle === undefined) return;
     const controller = new AbortController();
-    void requestJson<{
-      highlights: Highlight[];
-      cycle: number;
-      innings: number;
-    }>("/api/matches/demo/summary?innings=" + position, {
-      signal: controller.signal,
-    })
-      .then((value) => {
-        if (!controller.signal.aborted) {
-          setSummary(value);
-          setSummaryError("");
-        }
-      })
-      .catch(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const value = await requestJson<Summary>(
+          "/api/matches/demo/summary?innings=" + position + "&cycle=" + cycle,
+          {
+            signal: controller.signal,
+          },
+        );
+        if (controller.signal.aborted) return;
+        setSummary(value);
+        setSummaryError("");
+        if (value.source === "pending") timer = setTimeout(refresh, 2200);
+      } catch {
         if (!controller.signal.aborted)
           setSummaryError("Summary temporarily unavailable.");
-      });
-    return () => controller.abort();
+      }
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [view, cycle, position, complete, complete ? null : match?.seq]);
 
   if (view === "summary") {
@@ -92,25 +114,41 @@ export function Results({ view }: { view: View }) {
             {complete ? "Completed innings" : "Innings in progress"}
           </small>
           <h2>
-            {match?.innings[position - 1]?.batting.name ?? "Innings summary"}
+            {archive
+              ? "Match " + archive.cycle + " · Innings " + position
+              : (match?.innings[position - 1]?.batting.name ??
+                "Innings summary")}
           </h2>
-          {match?.innings.map(({ batting }, index) => (
-            <button
-              key={batting.code}
-              aria-pressed={position === index + 1}
-              onClick={() => setInnings(index + 1)}
-            >
-              {batting.name}
-            </button>
-          ))}
-          <a href="#scorecard">See scorecard →</a>
+          {!archive &&
+            match?.innings.map(({ batting }, index) => (
+              <button
+                key={batting.code}
+                aria-pressed={position === index + 1}
+                onClick={() => setInnings(index + 1)}
+              >
+                {batting.name}
+              </button>
+            ))}
+          <a href={archive ? "#result-" + archive.cycle : "#scorecard"}>
+            See scorecard →
+          </a>
         </section>
         <section className="tile">
           <h3>Three highlights</h3>
-          {current?.highlights.map(({ title, detail, href }) => (
+          {current && (
+            <small role="status">
+              {current.source === "ai"
+                ? "Written by Gemini · Verified against the scorecard"
+                : current.source === "pending"
+                  ? "Gemini recap in progress · Showing scorecard highlights"
+                  : "Scorecard highlights"}
+            </small>
+          )}
+          {current?.highlights.map(({ title, detail, evidence, href }) => (
             <div className="record" key={title}>
               <b>{title}</b>
               <a href={href}>{detail}</a>
+              {evidence && <small>{evidence}</small>}
             </div>
           ))}
           {!current && (
@@ -146,7 +184,7 @@ export function Results({ view }: { view: View }) {
           </div>
         ))}
         {view === "results" &&
-          result?.innings.map((inn) => (
+          result?.innings.map((inn, index) => (
             <p key={inn.batting.code}>
               {inn.batting.name} · {inn.runs}/{inn.wickets} (
               {oversText(inn.legal)})

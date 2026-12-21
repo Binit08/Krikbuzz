@@ -307,9 +307,11 @@ function Match() {
       select(
         /^result-\d+$/.test(key)
           ? "results"
-          : Object.hasOwn(titles, key)
-            ? (key as View)
-            : null,
+          : /^summary-\d+-[12]$/.test(key)
+            ? "summary"
+            : Object.hasOwn(titles, key)
+              ? (key as View)
+              : null,
       );
       const i = ["live", "scorecard", "stats", "fans", "home"].indexOf(
         location.hash.slice(1),
