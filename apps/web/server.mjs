@@ -92,16 +92,16 @@ setInterval(async () => {
   }
 }, 150).unref();
 const commentaryMetrics = { aiFailures: 0, aiLatencyMs: null };
-let commenting = false;
+let commentariesInFlight = 0;
 setInterval(async () => {
-  if (commenting) return;
-  commenting = true;
+  if (commentariesInFlight >= 3) return;
+  commentariesInFlight++;
   try {
     await processCommentary(pool, commentaryMetrics);
   } catch (error) {
     console.error("Commentary worker unavailable", error.message);
   } finally {
-    commenting = false;
+    commentariesInFlight--;
   }
 }, 500).unref();
 let summarising = false;
