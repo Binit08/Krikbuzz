@@ -294,7 +294,13 @@ function Match() {
     function sync() {
       modal.current?.close();
       const key = location.hash.slice(1);
-      select(Object.hasOwn(titles, key) ? (key as View) : null);
+      select(
+        /^result-\d+$/.test(key)
+          ? "results"
+          : Object.hasOwn(titles, key)
+            ? (key as View)
+            : null,
+      );
       const i = ["live", "scorecard", "stats", "fans", "home"].indexOf(
         location.hash.slice(1),
       );

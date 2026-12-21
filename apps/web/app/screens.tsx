@@ -5,13 +5,27 @@ import {
   useLive,
 } from "./live";
 import { Links } from "./explore";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { type MatchState as Result } from "./live";
+import { requestJson } from "./session";
 import { ArrowUpRight, CalendarDays, Trophy } from "lucide-react";
 
 export function Home({ watch }: { watch: () => void }) {
-  const [detail, setDetail] = useState("");
+  const [result, setResult] = useState<Result>();
   const { match } = useLive();
   const live = match?.innings.at(-1);
+  useEffect(() => {
+    const controller = new AbortController();
+    void requestJson<{ results: Result[] }>("/api/matches/demo/results", {
+      signal: controller.signal,
+    })
+      .then(({ results }) => {
+        if (!controller.signal.aborted) setResult(results[0]);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [match?.cycle, match?.result]);
+
   return (
     <main className="discovery">
       <p>
@@ -55,37 +69,25 @@ export function Home({ watch }: { watch: () => void }) {
         <section>
           <h3>Recent results</h3>
           <div className="panel result">
-            <small>3 Dec 2024 · T20 · Completed</small>
-            <div className="row">
-              <strong>IND 192/4</strong>
-              <strong>AUS 164/8</strong>
-            </div>
-            <p>
-              <Trophy size={18} /> India won by 28 runs
-            </p>
-            <div className="row">
-              {["Highlights", "Scorecard"].map((item) => (
-                <button
-                  key={item}
-                  aria-expanded={detail === item}
-                  onClick={() => setDetail(detail === item ? "" : item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            {detail === "Highlights" && (
-              <p>
-                India set a target of 193. Australia lost eight wickets in the
-                chase and finished 28 runs short of a tie.
-              </p>
-            )}
-            {detail === "Scorecard" && (
-              <p>
-                India · 20 overs · RR 9.60
-                <br />
-                Australia · 20 overs · RR 8.20
-              </p>
+            {result ? (
+              <>
+                <small>
+                  Demonstration match {result.cycle} · T20 · Completed
+                </small>
+                <div className="row">
+                  {result.innings.map((inn) => (
+                    <strong key={inn.batting.code}>
+                      {inn.batting.code} {inn.runs}/{inn.wickets}
+                    </strong>
+                  ))}
+                </div>
+                <p>
+                  <Trophy size={18} /> {result.result}
+                </p>
+                <Links to={["results"]} />
+              </>
+            ) : (
+              <p>No completed matches yet.</p>
             )}
           </div>
         </section>
@@ -106,77 +108,6 @@ type Innings = {
   stands: string[];
   overs: number[];
 };
-export const innings: Innings[] = [
-  {
-    team: "India",
-    total: "148/3 (16.4)",
-    extras: "7 · 2 lb, 5 wd",
-    bat: [
-      ["Aarav Rao*", "not out", 67, 42, 6, 3],
-      ["Dev Shah", "not out", 24, 15, 2, 1],
-      ["Rohit Sharma", "c Maxwell b Starc", 38, 22, 4, 2],
-      ["Virat Kohli", "b Cummins", 12, 14, 1, 0],
-      ["Ravi Yadav", "b Cole", 0, 7, 0, 0],
-    ],
-    bowl: [
-      ["Liam Cole", 22, 35, 1],
-      ["Mitchell Starc", 24, 42, 1],
-      ["Pat Cummins", 18, 28, 1],
-      ["Adam Zampa", 24, 27, 0],
-      ["Glenn Maxwell", 12, 14, 0],
-    ],
-    falls: ["1–48 Sharma (5.2)", "2–72 Kohli (8.4)", "3–93 Yadav (11.1)"],
-    stands: [
-      "Rao & Shah · 55* (33)",
-      "Rao & Yadav · 21 (15)",
-      "Rao & Kohli · 24 (20)",
-      "Rao & Sharma · 48 (32)",
-    ],
-    overs: [8, 9, 7, 11, 10, 6, 8, 7, 8, 10, 9, 7, 11, 6, 10, 9, 12],
-  },
-  {
-    team: "Australia",
-    total: "185/6 (20.0)",
-    extras: "9 · 2 lb, 7 wd",
-    bat: [
-      ["Max Ward", "b Singh", 42, 29, 5, 1],
-      ["Owen Lane", "c Rao b Das", 31, 21, 4, 1],
-      ["Sam Bell", "b Kumar", 28, 19, 2, 2],
-      ["Glenn Maxwell", "c Shah b Singh", 37, 22, 3, 2],
-      ["Ben Mills", "run out", 15, 11, 1, 1],
-      ["Liam Cole", "b Das", 9, 7, 1, 0],
-      ["Pat Cummins*", "not out", 10, 8, 1, 0],
-      ["Mitchell Starc*", "not out", 4, 3, 0, 0],
-    ],
-    bowl: [
-      ["Amar Singh", 24, 36, 2],
-      ["Rahul Das", 24, 31, 2],
-      ["Jay Kumar", 24, 42, 1],
-      ["Ravi Yadav", 24, 39, 0],
-      ["Dev Shah", 24, 35, 0],
-    ],
-    falls: [
-      "1–52 Lane (5.5)",
-      "2–93 Ward (10.1)",
-      "3–119 Bell (13.2)",
-      "4–148 Mills (16.1)",
-      "5–168 Maxwell (18.0)",
-      "6–172 Cole (18.3)",
-    ],
-    stands: [
-      "Cummins & Starc · 13* (9)",
-      "Cole & Cummins · 4 (3)",
-      "Maxwell & Cole · 20 (11)",
-      "Maxwell & Mills · 29 (17)",
-      "Bell & Maxwell · 26 (19)",
-      "Ward & Bell · 41 (26)",
-      "Ward & Lane · 52 (35)",
-    ],
-    overs: [
-      8, 7, 12, 6, 9, 11, 8, 10, 7, 12, 9, 6, 11, 8, 10, 12, 9, 13, 7, 10,
-    ],
-  },
-];
 function displayInnings(inn: MatchInnings): Innings {
   return {
     team: inn.batting.name,

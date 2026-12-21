@@ -1,168 +1,199 @@
 import { useState } from "react";
-import { innings } from "./screens";
-import { Links, View } from "./explore";
+import { useLive, oversText } from "./live";
+import { Links, type View } from "./explore";
 
 function Scenario() {
-  const [runs, set] = useState(12);
-  const left = 38 - runs;
+  const { match } = useLive();
+  const [runs, setRuns] = useState(12);
+  if (!match || match.needed === null || match.result)
+    return (
+      <section className="tile gold">
+        <h2>Chase calculator</h2>
+        <p>Available during a chase.</p>
+      </section>
+    );
+  const projectedBalls = Math.min(6, match.remaining);
+  const remaining = match.remaining - projectedBalls;
+  const needed = Math.max(0, match.needed - runs);
   return (
     <section className="tile gold">
-      <small>Hypothetical · 38 needed off 20</small>
-      <h2>Next six balls</h2>
+      <small>
+        Hypothetical · {match.needed} needed off {match.remaining}
+      </small>
+      <h2>
+        Next {projectedBalls} {projectedBalls === 1 ? "ball" : "balls"}
+      </h2>
       <label>
-        {runs} runs
+        Projected runs · {runs}
         <input
           type="range"
           min="0"
           max="36"
           value={runs}
-          onChange={(e) => set(+e.target.value)}
+          onChange={(event) => setRuns(Number(event.target.value))}
         />
       </label>
       <div className="numbers" aria-live="polite">
         <strong>
-          {left}
-          <small>Off 14 balls</small>
+          {needed}
+          <small>Off {remaining} balls</small>
         </strong>
         <strong>
-          {((left * 6) / 14).toFixed(2)}
+          {remaining ? ((needed * 6) / remaining).toFixed(2) : "–"}
           <small>Required rate</small>
         </strong>
       </div>
-      <button onClick={() => set(12)}>Reset</button>
+      {needed === 0 && <p>The target would be reached.</p>}
+      {needed > 0 && remaining === 0 && <p>The target would be missed.</p>}
+      <button onClick={() => setRuns(12)}>Reset</button>
     </section>
   );
 }
-function Wheel() {
-  const [shot, set] = useState(2);
-  const shots = [
-    [79, 42, "16.1 · Two runs"],
-    [157, 28, "16.2 · Four through cover"],
-    [51, 19, "16.4 · Six over long-on"],
-  ] as const;
-  return (
-    <section className="tile green">
-      <small>Rao · Illustrative shot directions</small>
-      <h3>Scoring shots</h3>
-      <svg
-        className="wheel"
-        viewBox="0 0 200 200"
-        aria-label="Current over scoring directions"
-        role="img"
-      >
-        <circle cx="100" cy="100" r="97" fill="#76bc50" stroke="currentColor" />
-        <circle
-          cx="100"
-          cy="100"
-          r="52"
-          fill="none"
-          stroke="white"
-          strokeDasharray="3 4"
-        />
-        <rect x="92" y="77" width="16" height="46" fill="#fff2c1" />
-        {shots.map(([x, y, label], i) => (
-          <g key={label}>
-            <line
-              x1="100"
-              y1="100"
-              x2={x}
-              y2={y}
-              stroke={shot === i ? "#152b0c" : "white"}
-              strokeWidth={shot === i ? 4 : 2}
-            />
-            <circle cx={x} cy={y} r="5" />
-          </g>
-        ))}
-      </svg>
-      <p>{shots[shot][2]}</p>
-      {shots.map(([, , label], i) => (
-        <button key={label} aria-pressed={shot === i} onClick={() => set(i)}>
-          {label.slice(0, 4)}
-        </button>
-      ))}
-    </section>
-  );
-}
+
 function Chart() {
-  const [momentum, set] = useState(false);
+  const { match } = useLive();
+  const [momentum, setMomentum] = useState(false);
+  if (!match)
+    return (
+      <section className="tile lilac">
+        <p>Waiting for match data.</p>
+      </section>
+    );
+  const inn = match.innings.at(-1)!;
+  const peak = Math.max(
+    1,
+    ...match.innings.map((innings) =>
+      momentum ? Math.max(0, ...innings.overTotals) : innings.runs,
+    ),
+  );
+  const scale = Math.max(
+    4,
+    Math.ceil(peak / (momentum ? 4 : 20)) * (momentum ? 4 : 20),
+  );
+  const chance =
+    match.rrr !== null && !match.result
+      ? Math.round(
+          100 /
+            (1 + Math.exp((match.rrr - 7.5 - 0.2 * (10 - inn.wickets)) / 2)),
+        )
+      : null;
   return (
     <section className="tile lilac">
       <h3>{momentum ? "Runs by over" : "Cumulative score"}</h3>
-      <button aria-pressed={!momentum} onClick={() => set(false)}>
+      <button aria-pressed={!momentum} onClick={() => setMomentum(false)}>
         Worm
       </button>{" "}
-      <button aria-pressed={momentum} onClick={() => set(true)}>
+      <button aria-pressed={momentum} onClick={() => setMomentum(true)}>
         Momentum
       </button>
       <svg
         viewBox="0 0 340 185"
         role="img"
-        aria-label="India solid and Australia dashed by over"
+        aria-label={
+          (momentum ? "Runs by over. " : "Cumulative runs. ") +
+          match.innings
+            .map(({ batting, runs }) => batting.name + " " + runs + " runs")
+            .join(". ")
+        }
       >
-        {[0, 1, 2, 3, 4].map((n) => (
-          <g key={n}>
-            <path d={"M30 " + (155 - n * 35) + "h300"} stroke="#b6acd1" />
-            <text x="0" y={159 - n * 35} fontSize="11">
-              {n * (momentum ? 4 : 50)}
+        {[0, 1, 2, 3, 4].map((index) => (
+          <g key={index}>
+            <path d={"M30 " + (155 - index * 35) + "h300"} stroke="#b6acd1" />
+            <text x="0" y={159 - index * 35} fontSize="11">
+              {(scale * index) / 4}
             </text>
-            <text x={25 + n * 74} y="178" fontSize="11">
-              {5 * n}
+            <text x={25 + index * 74} y="178" fontSize="11">
+              {5 * index}
             </text>
           </g>
         ))}
-        {innings.map(({ overs, team }, i) => {
-          let sum = 0;
+        {match.innings.map(({ batting, overTotals, timeline }, index) => {
+          const points = momentum
+            ? overTotals.map((runs, index) => ({
+                balls: (index + 1) * 6,
+                runs,
+              }))
+            : timeline;
           return (
             <polyline
-              key={team}
+              key={batting.code}
               points={
                 "30,155 " +
-                overs
-                  .map((r, j) => {
-                    sum += r;
-                    return (
-                      30 +
-                      15 * (j === 16 && !i ? 16 + 4 / 6 : j + 1) +
-                      "," +
-                      (155 - (momentum ? r * 8.75 : sum * 0.7))
-                    );
-                  })
+                points
+                  .map(
+                    ({ balls, runs }) =>
+                      30 + 2.5 * balls + "," + (155 - (runs * 140) / scale),
+                  )
                   .join(" ")
               }
               fill="none"
-              stroke={i ? "#7651af" : "#152b0c"}
-              strokeDasharray={i ? "5 3" : ""}
+              stroke={index ? "#7651af" : "#152b0c"}
+              strokeDasharray={index ? "5 3" : ""}
               strokeWidth={3}
             />
           );
         })}
       </svg>
-      <small>Overs · IND solid · AUS dashed</small>
-      <p>IND 148/3 (16.4) · AUS 185/6 (20)</p>
-      <div className="prob">
-        IND 60% <span>AUS 40%</span>
-      </div>
-      <small>Illustrative win estimate</small>
+      <small>
+        Overs ·{" "}
+        {match.innings
+          .map(
+            ({ batting }, index) =>
+              batting.code + (index ? " dashed" : " solid"),
+          )
+          .join(" · ")}
+      </small>
+      <p>
+        {match.innings
+          .map(
+            ({ batting, runs, wickets, legal }) =>
+              batting.code +
+              " " +
+              runs +
+              "/" +
+              wickets +
+              " (" +
+              oversText(legal) +
+              ")",
+          )
+          .join(" · ")}
+      </p>
+      {chance !== null && (
+        <>
+          <div className="prob">
+            {inn.batting.code} {chance}%{" "}
+            <span>
+              {inn.fielding.code} {100 - chance}%
+            </span>
+          </div>
+          <small>
+            Illustrative estimate based on required run rate and wickets
+            remaining.
+          </small>
+        </>
+      )}
       <a href="#stats">See over totals →</a>
     </section>
   );
 }
+
 export function Analysis({ view }: { view: View }) {
   return (
     <>
       {view === "wheel" ? (
-        <Wheel />
+        <section className="tile green">
+          <h2>Wagon wheel</h2>
+          <p>Shot coordinates are unavailable for this simulated match.</p>
+        </section>
       ) : view === "scenario" ? (
         <Scenario />
       ) : (
         <Chart />
       )}
       <section className="tile">
-        <h3>Explore the chase</h3>
-        <p>India scored 12 runs off the first four balls of over 17.</p>
         <Links
           to={(["analytics", "wheel", "scenario", "summary"] as View[]).filter(
-            (x) => x !== view,
+            (item) => item !== view,
           )}
         />
       </section>
