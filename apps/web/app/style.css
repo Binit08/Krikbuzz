@@ -1,0 +1,682 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #152b0c;
+  --line: #d9e1d4;
+  --lime: #8bea27;
+  --mint: #cdf6a8;
+  --paper: #fafaf7;
+  --shadow: 3px 3px var(--ink);
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px "DM Sans",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: none;
+  font-weight: 700;
+}
+button:disabled {
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #6452bc;
+  outline-offset: 3px;
+}
+button:enabled:hover {
+  filter: brightness(0.88);
+}
+header,
+nav,
+.row,
+.score > div,
+.chase,
+.rates,
+.tabs,
+.players,
+.players > div,
+.over,
+.radio h3,
+.prediction h3 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+header {
+  height: 80px;
+  padding: 0 32px;
+  gap: 24px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+header button {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+.logo,
+h2,
+h3,
+.tabs button,
+.chase strong,
+.chat > div button {
+  font:
+    18px "Archivo Black",
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.045em;
+}
+.logo,
+h2 {
+  font-size: 24px;
+}
+.logo {
+  position: relative;
+}
+.logo svg {
+  position: absolute;
+  width: 115%;
+  pointer-events: none;
+}
+nav {
+  margin-left: 22px;
+  gap: 32px;
+}
+nav button,
+.feed button {
+  font-size: 14px;
+  text-transform: uppercase;
+}
+nav [aria-current],
+.tabs [aria-pressed="true"],
+.chat [aria-pressed="true"] {
+  box-shadow: inset 0 -4px var(--lime);
+}
+nav svg,
+.back,
+.mobile,
+.tabs b {
+  display: none;
+}
+.status,
+.feed button {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid;
+  border-radius: 40px;
+  padding: 7px 14px;
+  background: var(--mint);
+  text-transform: uppercase;
+}
+.avatar,
+.round {
+  border: 1px solid;
+  border-radius: 50%;
+  background: #eee;
+  width: 40px;
+}
+main {
+  max-width: 1440px;
+  margin: auto;
+}
+.score {
+  background: var(--mint);
+  padding: 40px 48px;
+  border-bottom: 2px solid;
+  position: relative;
+  overflow: hidden;
+}
+.score:before {
+  content: "";
+  position: absolute;
+  right: -45px;
+  bottom: -45px;
+  width: 190px;
+  height: 190px;
+  opacity: 0.1;
+  border: 3px solid;
+  border-radius: 50%;
+  background: linear-gradient(
+    transparent 47%,
+    var(--ink) 47% 48%,
+    transparent 48% 52%,
+    var(--ink) 52% 53%,
+    transparent 53%
+  );
+}
+.score > div {
+  max-width: 1240px;
+  margin: auto;
+  justify-content: space-between;
+  position: relative;
+}
+h1,
+.rates,
+.chase > div,
+.players strong {
+  font:
+    700 100px/1 "Barlow Condensed",
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+h1 span {
+  font-size: 54px;
+  opacity: 0.7;
+  margin-left: 14px;
+}
+.chase {
+  margin-top: 24px;
+  gap: 32px;
+}
+.chase strong,
+.panel,
+.players > div:first-child,
+dialog {
+  background: white;
+  padding: 14px 24px;
+  border: 2px solid;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.chase > div {
+  font-size: 24px;
+}
+small {
+  display: block;
+  font:
+    700 13px "DM Sans",
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  color: #53604d;
+}
+.rates {
+  background: var(--ink);
+  padding: 24px 0;
+  color: white;
+  font-size: 32px;
+  border-radius: 24px;
+  text-align: center;
+  gap: 0;
+}
+.rates div {
+  padding: 0 40px;
+}
+.rates div + div {
+  color: var(--lime);
+  border-left: 1px solid #ffffff50;
+}
+.rates small {
+  color: #d9e1d4;
+}
+.grid {
+  max-width: 1240px;
+  padding: 40px 24px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 2.1fr 1fr;
+  gap: 40px;
+}
+article,
+aside {
+  min-width: 0;
+}
+article > * + * {
+  margin-top: 30px;
+}
+aside > * + * {
+  margin-top: 24px;
+}
+.tabs {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  padding-bottom: 16px;
+  font-size: clamp(16px, 1.45vw, 20px);
+}
+.tabs [aria-pressed="false"] {
+  color: #637259;
+}
+.players > div,
+.players > div:first-child,
+.over {
+  flex: 1;
+  justify-content: space-between;
+  padding: 20px;
+}
+.players > div + div,
+.over {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.players strong {
+  font-size: 30px;
+}
+mark {
+  background: var(--lime);
+  font: 700 10px "DM Sans";
+  padding: 3px 6px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.over {
+  padding: 16px;
+  font-weight: bold;
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.over > div:last-child {
+  text-align: right;
+  margin-left: auto;
+}
+.over .row {
+  gap: 8px;
+}
+.over span,
+.round,
+.delivery strong {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.over span {
+  background: var(--ink);
+  color: white;
+}
+.over span:empty,
+.over span:nth-child(3) {
+  background: white;
+  color: var(--ink);
+}
+.over span:empty {
+  border-style: dashed;
+}
+.over span:nth-child(4) {
+  background: #dc3333;
+}
+.feed button,
+.round {
+  background: var(--lime);
+  box-shadow: var(--shadow);
+}
+.delivery {
+  display: flex;
+  gap: 24px;
+  line-height: 1.55;
+  font-size: 18px;
+}
+.delivery strong {
+  flex: none;
+  border-radius: 14px;
+  width: 54px;
+  height: 54px;
+  font-size: 22px;
+}
+.delivery small {
+  display: inline;
+  text-transform: none;
+  margin-left: 10px;
+}
+.delivery p,
+.panel p {
+  margin-top: 10px;
+}
+.feed + .delivery strong {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #ef4444;
+}
+.panel {
+  padding: 24px;
+  border-radius: 30px;
+  overflow-wrap: anywhere;
+}
+.radio {
+  background: #ded2ff;
+}
+.radio .round {
+  height: 54px;
+  width: 54px;
+  flex: none;
+}
+.radio .row > svg {
+  margin-left: auto;
+}
+.radio p,
+.chat p {
+  background: #ffffff70;
+  padding: 12px;
+  border-radius: 12px;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.prediction {
+  background: #ffe680;
+}
+.prediction h3,
+.prediction .row {
+  gap: 8px;
+}
+.prediction button,
+input {
+  background: white;
+  border: 1px solid;
+  border-radius: 12px;
+  padding: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.prediction .row,
+.lock,
+.chat form,
+.chat small {
+  margin-top: 14px;
+}
+.prediction button[aria-pressed="true"],
+.prediction .lock {
+  background: var(--ink);
+  color: white;
+  width: 100%;
+}
+.prediction .lock:disabled {
+  opacity: 0.7;
+}
+.chat > div button {
+  font-size: 15px;
+  padding-bottom: 6px;
+}
+.chat p {
+  background: var(--mint);
+}
+.chat small {
+  font-size: 11px;
+}
+input {
+  width: 100%;
+  border-radius: 32px;
+  border-color: var(--line);
+}
+dialog {
+  width: min(94vw, 460px);
+  color: inherit;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #10220f66;
+}
+dialog > .row {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+dialog p {
+  margin: 12px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .playing {
+    animation: pulse 0.6s infinite alternate;
+  }
+  @keyframes pulse {
+    to {
+      transform: scaleY(0.5);
+    }
+  }
+}
+@media (max-width: 1100px) {
+  .grid {
+    gap: 24px;
+  }
+  .panel {
+    padding: 18px;
+  }
+  .players > div,
+  .players > div:first-child {
+    padding: 14px;
+  }
+  h3 {
+    font-size: 16px;
+  }
+  .rates div {
+    padding: 0 24px;
+  }
+}
+@media (max-width: 960px) {
+  .grid {
+    display: block;
+    padding: 0;
+    margin: 18px auto;
+  }
+  aside,
+  .desktop,
+  nav button span,
+  .tabs span,
+  .radio p {
+    display: none;
+  }
+  .mobile,
+  .tabs b,
+  nav svg,
+  .back {
+    display: block;
+  }
+  header {
+    padding: 0 16px;
+    height: 54px;
+    gap: 12px;
+    border: 0;
+  }
+  .logo {
+    font-size: 20px;
+  }
+  .status {
+    padding: 4px 9px;
+    font-size: 10px;
+  }
+  nav {
+    position: fixed;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(94%, 540px);
+    margin: 0;
+    height: 64px;
+    justify-content: space-around;
+    gap: 0;
+    background: var(--lime);
+    border-radius: 40px;
+    border: 2px solid;
+    box-shadow: var(--shadow);
+  }
+  nav button {
+    font-size: 11px;
+    text-transform: none;
+    min-width: 48px;
+    gap: 3px;
+  }
+  nav button[aria-current] {
+    box-shadow: none;
+    background: var(--ink);
+    color: white;
+    border-radius: 22px;
+    padding: 5px 12px;
+  }
+  main {
+    padding: 12px 16px 120px;
+    max-width: 740px;
+  }
+  .score {
+    padding: 18px;
+    border: 1.5px solid;
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+  }
+  .score:before {
+    height: 100px;
+    width: 100px;
+  }
+  .score > div {
+    display: block;
+  }
+  h1 {
+    font-size: 54px;
+  }
+  h1 span {
+    font-size: 30px;
+    display: block;
+    margin: 5px 0;
+  }
+  .chase {
+    margin-top: 14px;
+  }
+  .chase strong {
+    background: none;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    font: 700 17px "DM Sans";
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .chase > div {
+    position: absolute;
+    right: 0;
+    top: 10px;
+    font-size: 21px;
+  }
+  .rates {
+    background: none;
+    color: inherit;
+    margin-top: 10px;
+    gap: 20px;
+  }
+  .rates,
+  .rates div,
+  .rates div + div {
+    padding: 0;
+    font: 700 14px "DM Sans";
+    color: inherit;
+    border: 0;
+  }
+  .rates small {
+    display: inline;
+    margin-right: 6px;
+    color: inherit;
+    font-size: 11px;
+  }
+  .tabs {
+    gap: 4px;
+  }
+  .tabs button {
+    font-size: 14px;
+    padding: 8px 0 12px;
+  }
+  article > * + * {
+    margin-top: 18px;
+  }
+  .players {
+    display: block;
+  }
+  .players > div,
+  .players > div:first-child,
+  .over {
+    padding: 5px 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .players > div > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .players strong {
+    font-size: 23px;
+  }
+  .players small {
+    display: none;
+  }
+  .over {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .over .row {
+    order: 3;
+    width: 100%;
+    gap: 10px;
+  }
+  .over span {
+    height: 36px;
+    width: 36px;
+  }
+  .radio {
+    border-radius: 18px;
+    padding: 13px;
+  }
+  .radio .round {
+    width: 44px;
+    height: 44px;
+  }
+  .radio small {
+    font-size: 10px;
+  }
+  .delivery {
+    font-size: 15px;
+    gap: 12px;
+  }
+  .delivery strong {
+    width: 40px;
+    height: 40px;
+  }
+  .delivery small {
+    font-size: 12px;
+    margin-left: 4px;
+  }
+  h2 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 380px) {
+  h1 {
+    font-size: 44px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .chase > div {
+    font-size: 18px;
+  }
+  .radio .row {
+    gap: 8px;
+  }
+}

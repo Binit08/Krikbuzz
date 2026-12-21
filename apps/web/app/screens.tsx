@@ -1,0 +1,346 @@
+import { useState } from "react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Trophy,
+  Flame,
+  ThumbsUp,
+} from "lucide-react";
+
+export function Home({ watch }: { watch: () => void }) {
+  const [detail, setDetail] = useState("");
+  return (
+    <main className="discovery">
+      <p>
+        <b>Hello, cricket fan!</b> · Demo series
+      </p>
+      <h2>Live cricket</h2>
+      <section className="hero panel">
+        <small>● Live match · T20</small>
+        <h1>
+          IND 148/3 <span>16.4 Overs</span>
+        </h1>
+        <h3>India need 38 off 20 balls</h3>
+        <p>Target 186 · AUS 185/6 (20.0)</p>
+        <button onClick={watch}>
+          Watch live <ArrowUpRight />
+        </button>
+      </section>
+      <div className="homeSections">
+        <section>
+          <h3>Upcoming matches</h3>
+          <div className="empty">
+            <CalendarDays size={32} />
+            No fixtures scheduled
+          </div>
+        </section>
+        <section>
+          <h3>Recent results</h3>
+          <div className="panel result">
+            <small>3 Dec 2024 · T20 · Completed</small>
+            <div className="row">
+              <strong>IND 192/4</strong>
+              <strong>AUS 164/8</strong>
+            </div>
+            <p>
+              <Trophy size={18} /> India won by 28 runs
+            </p>
+            <div className="row">
+              {["Highlights", "Scorecard"].map((item) => (
+                <button
+                  key={item}
+                  aria-expanded={detail === item}
+                  onClick={() => setDetail(detail === item ? "" : item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+            {detail === "Highlights" && (
+              <p>
+                India set a target of 193. Australia lost eight wickets in the
+                chase and finished 28 runs short of a tie.
+              </p>
+            )}
+            {detail === "Scorecard" && (
+              <p>
+                India · 20 overs · RR 9.60
+                <br />
+                Australia · 20 overs · RR 8.20
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+type Bat = [string, string, number, number, number, number];
+type Bowl = [string, number, number, number];
+type Innings = {
+  team: string;
+  total: string;
+  bat: Bat[];
+  bowl: Bowl[];
+  extras: string;
+  falls: string[];
+  stands: string[];
+  overs: number[];
+};
+const innings: Innings[] = [
+  {
+    team: "India",
+    total: "148/3 (16.4)",
+    extras: "7 · 2 lb, 5 wd",
+    bat: [
+      ["Aarav Rao*", "not out", 67, 42, 6, 3],
+      ["Dev Shah", "not out", 24, 15, 2, 1],
+      ["Rohit Sharma", "c Maxwell b Starc", 38, 22, 4, 2],
+      ["Virat Kohli", "b Cummins", 12, 14, 1, 0],
+      ["Ravi Yadav", "b Cole", 0, 7, 0, 0],
+    ],
+    bowl: [
+      ["Liam Cole", 22, 35, 1],
+      ["Mitchell Starc", 24, 42, 1],
+      ["Pat Cummins", 18, 28, 1],
+      ["Adam Zampa", 24, 27, 0],
+      ["Glenn Maxwell", 12, 14, 0],
+    ],
+    falls: ["1–48 Sharma (5.2)", "2–72 Kohli (8.4)", "3–93 Yadav (11.1)"],
+    stands: [
+      "Rao & Shah · 55* (33)",
+      "Rao & Yadav · 21 (15)",
+      "Rao & Kohli · 24 (20)",
+      "Rao & Sharma · 48 (32)",
+    ],
+    overs: [8, 9, 7, 11, 10, 6, 8, 7, 8, 10, 9, 7, 11, 6, 10, 9, 12],
+  },
+  {
+    team: "Australia",
+    total: "185/6 (20.0)",
+    extras: "9 · 2 lb, 7 wd",
+    bat: [
+      ["Max Ward", "b Singh", 42, 29, 5, 1],
+      ["Owen Lane", "c Rao b Das", 31, 21, 4, 1],
+      ["Sam Bell", "b Kumar", 28, 19, 2, 2],
+      ["Glenn Maxwell", "c Shah b Singh", 37, 22, 3, 2],
+      ["Ben Mills", "run out", 15, 11, 1, 1],
+      ["Liam Cole", "b Das", 9, 7, 1, 0],
+      ["Pat Cummins*", "not out", 10, 8, 1, 0],
+      ["Mitchell Starc*", "not out", 4, 3, 0, 0],
+    ],
+    bowl: [
+      ["Amar Singh", 24, 36, 2],
+      ["Rahul Das", 24, 31, 2],
+      ["Jay Kumar", 24, 42, 1],
+      ["Ravi Yadav", 24, 39, 0],
+      ["Dev Shah", 24, 35, 0],
+    ],
+    falls: [
+      "1–52 Lane (5.5)",
+      "2–93 Ward (10.1)",
+      "3–119 Bell (13.2)",
+      "4–148 Mills (16.1)",
+      "5–168 Maxwell (18.0)",
+      "6–172 Cole (18.3)",
+    ],
+    stands: [
+      "Cummins & Starc · 13* (9)",
+      "Cole & Cummins · 4 (3)",
+      "Maxwell & Cole · 20 (11)",
+      "Maxwell & Mills · 29 (17)",
+      "Bell & Maxwell · 26 (19)",
+      "Ward & Bell · 41 (26)",
+      "Ward & Lane · 52 (35)",
+    ],
+    overs: [
+      8, 7, 12, 6, 9, 11, 8, 10, 7, 12, 9, 6, 11, 8, 10, 12, 9, 13, 7, 10,
+    ],
+  },
+];
+export function Scorecard({ stats }: { stats: boolean }) {
+  const [index, setIndex] = useState(0);
+  const data = innings[index];
+  const tables = (
+    <div className="tables">
+      <section>
+        <h3>
+          Batting <span>{data.total}</span>
+        </h3>
+        <table aria-label={data.team + " batting"}>
+          <thead>
+            <tr>
+              {["Batter", "R", "B", "4s", "6s", "SR"].map((label) => (
+                <th key={label}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.bat.map(([name, out, r, b, f, s]) => (
+              <tr key={name}>
+                <th scope="row">
+                  {name}
+                  <small>{out}</small>
+                </th>
+                <td>{r}</td>
+                <td>{b}</td>
+                <td>{f}</td>
+                <td>{s}</td>
+                <td>{((100 * r) / b).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          Extras <b>{data.extras}</b>
+        </p>
+        <p>
+          Total <b>{data.total}</b>
+        </p>
+      </section>
+      <section>
+        <h3>Bowling</h3>
+        <table aria-label="Bowling">
+          <thead>
+            <tr>
+              {["Bowler", "O", "M", "R", "W", "Econ"].map((label) => (
+                <th key={label}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.bowl.map(([name, b, r, w]) => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                <td>
+                  {Math.floor(b / 6)}.{b % 6}
+                </td>
+                <td>0</td>
+                <td>{r}</td>
+                <td>{w}</td>
+                <td>{((6 * r) / b).toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+  const insights = (
+    <div className="insights">
+      <section className="panel">
+        <h3>Win probability</h3>
+        <div className="prob">
+          IND 60% <span>AUS 40%</span>
+        </div>
+        <small>Illustrative estimate</small>
+        <p>India need 38 from 20 balls.</p>
+      </section>
+      <section className="panel">
+        <h3>Over-by-over runs</h3>
+        <div className="bars">
+          {data.overs.map((n, i) => (
+            <span key={i} title={"Over " + (i + 1)} style={{ height: n * 7 }}>
+              {n}
+            </span>
+          ))}
+        </div>
+        <small>
+          {data.team} · Overs 1–{data.overs.length}
+          {index === 0 ? " · 17 in progress" : ""}
+        </small>
+      </section>
+      {["Partnerships", "Fall of wickets"].map((title, i) => (
+        <section className="panel" key={title}>
+          <h3>{title}</h3>
+          {(i ? data.falls : data.stands).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+  return (
+    <>
+      <div className="innings">
+        {["India · 2nd Inn", "Australia · 1st Inn"].map((x, i) => (
+          <button
+            key={x}
+            aria-pressed={index === i}
+            onClick={() => setIndex(i)}
+          >
+            {x}
+          </button>
+        ))}
+      </div>
+      <div className="book">
+        {stats ? insights : tables}
+        {stats ? tables : insights}
+      </div>
+    </>
+  );
+}
+
+export function Fans({
+  messages,
+  send,
+}: {
+  messages: string[];
+  send: (text: string) => void;
+}) {
+  const [likes, setLikes] = useState([false, false]);
+  return (
+    <section className="panel fans">
+      <h2>Fan chat</h2>
+      <small>Local demo · Only you see new messages</small>
+      <p>
+        <b>Expert Raj</b> · 16:44
+        <br />
+        Australia need a wicket now.
+      </p>
+      <p>Should India push for another six or rotate the strike?</p>
+      {[Flame, ThumbsUp].map((Icon, i) => (
+        <button
+          key={i}
+          aria-label={i ? "Like" : "Fire"}
+          aria-pressed={likes[i]}
+          onClick={() => setLikes(likes.map((x, j) => (i === j ? !x : x)))}
+        >
+          <Icon size={16} />
+          {[4, 12][i] + Number(likes[i])}
+        </button>
+      ))}
+      <p>
+        <b>CricketFan99</b> · 16:46
+        <br />
+        Rao is untouchable today! Another six coming up.
+      </p>
+      {messages.map((m, i) => (
+        <p key={i}>
+          <b>You</b>
+          <br />
+          {m}
+        </p>
+      ))}
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const text = String(new FormData(form).get("text")).trim();
+          if (text) send(text);
+          form.reset();
+        }}
+      >
+        <input
+          name="text"
+          aria-label="Fan message"
+          placeholder="Write a message…"
+          maxLength={250}
+        />
+        <button>Send</button>
+      </form>
+    </section>
+  );
+}

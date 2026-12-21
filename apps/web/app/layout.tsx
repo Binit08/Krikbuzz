@@ -1,0 +1,15 @@
+import "@fontsource/archivo-black/latin-400.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/dm-sans/latin-400.css";
+import "@fontsource/dm-sans/latin-700.css";
+import "./style.css";
+
+export const metadata = { title: "Krikbuzz Live · India vs Australia" };
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+import "./screens.css";
