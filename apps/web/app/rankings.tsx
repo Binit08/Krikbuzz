@@ -1,56 +1,147 @@
-import { Trophy, Award } from "lucide-react";
-import { Links, View } from "./explore";
-export function Rankings({ view, pick }: { view: View; pick: string }) {
-  return (
-    <>
+import { useEffect, useState } from "react";
+import { Links, type View } from "./explore";
+import { useLive } from "./live";
+import { requestJson, useSession } from "./session";
+
+export type Pick = {
+  cycle: number;
+  innings: number;
+  over: number;
+  bucket: string;
+  status: string;
+  points: number;
+  actualRuns?: number | null;
+};
+type Rank = {
+  userId: number;
+  name: string;
+  points: number;
+  rank: number;
+  settled: number;
+  correct: number;
+};
+
+export function usePicks() {
+  const { user, request } = useSession();
+  const { match } = useLive();
+  const [loaded, setLoaded] = useState<{ userId: number; picks: Pick[] }>();
+  const [revision, refresh] = useState(0);
+  const seq = match?.seq;
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const controller = new AbortController();
+    void request<{ predictions: Pick[] }>("/api/me/predictions", {
+      signal: controller.signal,
+    })
+      .then(({ predictions }) => {
+        if (!controller.signal.aborted)
+          setLoaded({ userId, picks: predictions });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+    // Match updates settle predictions. Session identity controls access.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, seq, revision]);
+  return {
+    picks: loaded?.userId === userId ? (loaded?.picks ?? []) : [],
+    refresh: () => refresh((value) => value + 1),
+  };
+}
+
+export function Rankings({ view }: { view: View }) {
+  const { user, gate } = useSession();
+  const { match } = useLive();
+  const { picks } = usePicks();
+  const [ranks, setRanks] = useState<Rank[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (view !== "leaderboard") return;
+    const controller = new AbortController();
+    void requestJson<{ leaderboard: Rank[] }>("/api/matches/demo/leaderboard", {
+      signal: controller.signal,
+    })
+      .then(({ leaderboard }) => {
+        if (!controller.signal.aborted) {
+          setRanks(leaderboard);
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Rankings unavailable.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [view, match?.seq]);
+
+  if (view === "leaderboard")
+    return (
       <section className="tile gold">
-        <Trophy size={36} />
-        <h2>23 points</h2>
-        <small>India vs Australia · Sample standings</small>
-        {["Riya", "Vikram", "You", "CricketFan99", "Arun"].map((name, i) => (
-          <div className={"record " + (i === 2 ? "mine" : "")} key={name}>
+        <h2>Fan rankings</h2>
+        <p>Points carry across demo matches. Tied totals share a rank.</p>
+        {error && <p role="alert">{error}</p>}
+        {loading ? (
+          <p>Loading rankings…</p>
+        ) : (
+          !ranks.length &&
+          !error && <p>Rankings appear after the first picks settle.</p>
+        )}
+        {ranks.map((rank) => (
+          <div className="record" key={rank.userId}>
+            <b>#{rank.rank}</b>
             <span>
-              #{i + 1}　{name}
+              {rank.name}
+              {rank.userId === user?.id && " (you)"}
             </span>
-            <b>{[36, 30, 23, 20, 16][i]} pts</b>
+            <b>{rank.points} pts</b>
           </div>
         ))}
+        <a href="#fans">Make a prediction →</a>
       </section>
+    );
+
+  if (!user)
+    return (
       <section className="tile">
-        <h3>
-          {view === "achievements" ? "Your badges" : "Prediction history"}
-        </h3>
-        {view === "achievements" ? (
-          [
-            "First pick · Unlocked",
-            "Back to back · 2 correct",
-            "Hat-trick · 2 of 3",
-          ].map((x) => (
-            <p key={x}>
-              <Award /> {x}
-            </p>
-          ))
-        ) : (
-          <>
-            <p>
-              Over 18 · {pick ? "Locked · " + pick : "Open"}{" "}
-              <a href="#fans">View pick</a>
-            </p>
-            {[
-              "16 · 6–10 · 9 runs · Correct +10",
-              "15 · 6–10 · 10 runs · Correct +10",
-              "14 · 11+ · 6 runs · Adjacent +3",
-              "13 · 0–5 · 11 runs · Miss +0",
-            ].map((x) => (
-              <p key={x}>Over {x}</p>
-            ))}
-            <small>
-              Over 17 in progress · 10 points for exact range, 3 for adjacent
-            </small>
-          </>
-        )}
-        <Links to={view === "achievements" ? ["picks"] : ["achievements"]} />
+        <h2>Sign in to see your picks</h2>
+        <button onClick={() => gate(view)}>Sign in</button>
       </section>
-    </>
+    );
+  const settled = picks.filter(
+    ({ status }) => !["pending", "void"].includes(status),
+  );
+  const correct = settled.filter(({ status }) => status === "correct").length;
+  return (
+    <section className="tile green">
+      <h2>
+        {view === "achievements" ? "Prediction record" : "Your predictions"}
+      </h2>
+      <p>
+        {correct} correct
+        {settled.length > 0 &&
+          " · " + Math.round((correct * 100) / settled.length) + "% accuracy"}
+      </p>
+      {!picks.length && <p>Your picks will appear here.</p>}
+      {view === "picks" &&
+        picks.map((pick) => (
+          <div
+            className="record"
+            key={[pick.cycle, pick.innings, pick.over].join("-")}
+          >
+            <b>Over {pick.over}</b>
+            <span>
+              Match {pick.cycle} · Innings {pick.innings} · {pick.bucket}
+            </span>
+            <b>
+              {pick.status} · {pick.points} pts
+            </b>
+          </div>
+        ))}
+      <Links to={["leaderboard"]} />
+      <a href="#fans">Back to Fans →</a>
+    </section>
   );
 }

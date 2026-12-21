@@ -7,7 +7,7 @@ import { Results } from "./results";
 import { Analysis } from "./analysis";
 import { Admin, Offline, Alerts } from "./operations";
 
-function Screen({ view, pick }: { view: View; pick: string }) {
+function Screen({ view }: { view: View }) {
   switch (view) {
     case "signup":
     case "login":
@@ -16,7 +16,7 @@ function Screen({ view, pick }: { view: View; pick: string }) {
     case "picks":
     case "leaderboard":
     case "achievements":
-      return <Rankings view={view} pick={pick} />;
+      return <Rankings view={view} />;
     case "radio":
     case "settings":
     case "rewind":
@@ -40,7 +40,7 @@ function Screen({ view, pick }: { view: View; pick: string }) {
       return <Admin />;
   }
 }
-export function Flow({ view, pick }: { view: View; pick: string }) {
+export function Flow({ view }: { view: View }) {
   return (
     <main className="flow" data-view={view}>
       <div className="flowTitle">
@@ -48,7 +48,7 @@ export function Flow({ view, pick }: { view: View; pick: string }) {
         <h1>{titles[view]}</h1>
       </div>
       <div className="spread">
-        <Screen key={view} view={view} pick={pick} />
+        <Screen key={view} view={view} />
       </div>
       <details>
         <summary>Explore all screens</summary>

@@ -3,6 +3,7 @@ import next from "next";
 import { database, migrate } from "./server/db.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
+import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
 import { realtime } from "./server/realtime.mjs";
 import { api } from "./server/api.mjs";
 
@@ -11,7 +12,7 @@ const hostname = process.env.HOST || "0.0.0.0";
 const port = Number(process.env.PORT || 3000);
 const app = next({ dev, hostname, port, webpack: true });
 const pool = database(process.env.DATABASE_URL);
-await migrate(pool, authSchema + matchSchema);
+await migrate(pool, authSchema + matchSchema + predictionSchema);
 await initialiseMatch(pool);
 await app.prepare();
 const handle = app.getRequestHandler();
@@ -38,7 +39,7 @@ setInterval(async () => {
   if (stepping) return;
   stepping = true;
   try {
-    if (await advance(pool, interval)) stream.pump();
+    if (await advance(pool, interval, settlePredictions)) stream.pump();
   } catch (error) {
     console.error("Simulator could not advance", error.message);
   } finally {

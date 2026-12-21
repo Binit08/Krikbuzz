@@ -1,6 +1,7 @@
 "use client";
 import { LiveProvider, useLive, ballMark, oversText } from "./live";
-import { SessionProvider } from "./session";
+import { usePicks, type Pick } from "./rankings";
+import { SessionProvider, useSession } from "./session";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
 import { Home, Scorecard, Fans, type FanMessage } from "./screens";
@@ -141,44 +142,114 @@ function Radio() {
   );
 }
 
-function Prediction({
-  pick,
-  setPick,
-  locked,
-  lock,
-}: {
-  pick: string;
-  setPick: (value: string) => void;
-  locked: boolean;
-  lock: (value: boolean) => void;
-}) {
+function Prediction() {
+  const { match, status } = useLive();
+  const { user, ready, gate, request } = useSession();
+  const { picks, refresh } = usePicks();
+  const [selected, setSelected] = useState({ key: "", bucket: "" });
+  const [submitted, setSubmitted] = useState<Pick & { userId: number }>();
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState({ key: "", text: "" });
+  const over = match?.predictionOver;
+  const key = [match?.cycle, match?.active, over].join(":");
+  const bucket = selected.key === key ? selected.bucket : "";
+  const recorded = [
+    ...picks,
+    ...(submitted?.userId === user?.id && submitted ? [submitted] : []),
+  ].find(
+    (pick) =>
+      pick.cycle === match?.cycle &&
+      pick.innings === match.active &&
+      pick.over === over,
+  );
+  const previous = picks.find((pick) => pick.status !== "pending");
+  async function submit() {
+    if (!user) {
+      gate("fans");
+      return;
+    }
+    if (!match || !over || !bucket) return;
+    setPending(true);
+    try {
+      const { prediction } = await request<{ prediction: Pick }>(
+        "/api/matches/demo/predictions",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            cycle: match.cycle,
+            innings: match.active,
+            over,
+            bucket,
+          }),
+        },
+      );
+      setSubmitted({ ...prediction, userId: user.id });
+      refresh();
+    } catch (error) {
+      setResult({
+        key,
+        text:
+          error instanceof Error ? error.message : "Could not save prediction.",
+      });
+      refresh();
+    } finally {
+      setPending(false);
+    }
+  }
   return (
     <section className="panel prediction">
       <h3>
-        <Target /> Predict over 18
+        <Target /> {over ? "Predict over " + over : "Predictions"}
       </h3>
-      <small>Closes when over 18 starts</small>
-      <p>How many runs will India score?</p>
-      <div className="row">
-        {["0-5", "6-10", "11+"].map((x) => (
+      <small>
+        {over
+          ? "Closes when over " + over + " starts"
+          : "Waiting for the next innings"}
+      </small>
+      {over && (
+        <>
+          <p>How many runs will {match?.innings.at(-1)?.batting.name} score?</p>
+          <div className="row">
+            {["0-5", "6-10", "11+"].map((value) => (
+              <button
+                key={value}
+                disabled={!!recorded || pending || status !== "Live"}
+                aria-pressed={(recorded?.bucket ?? bucket) === value}
+                onClick={() => setSelected({ key, bucket: value })}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
           <button
-            key={x}
-            disabled={locked}
-            aria-pressed={pick === x}
-            onClick={() => setPick(x)}
+            className="lock"
+            disabled={
+              !ready ||
+              pending ||
+              !!recorded ||
+              status !== "Live" ||
+              (!!user && !bucket)
+            }
+            onClick={submit}
           >
-            {x}
+            {recorded
+              ? "Pick saved · " + recorded.bucket
+              : pending
+                ? "Saving…"
+                : user
+                  ? "Lock prediction"
+                  : "Sign in to predict"}
           </button>
-        ))}
-      </div>
-      <small>10 pts correct · 3 adjacent</small>
-      <button
-        className="lock"
-        disabled={!pick || locked}
-        onClick={() => lock(true)}
-      >
-        {locked ? "Demo pick locked · " + pick : "Lock prediction"}
-      </button>
+        </>
+      )}
+      <small>10 pts correct · 3 adjacent · Incomplete overs are void</small>
+      {result.key === key && <p role="alert">{result.text}</p>}
+      {previous && (
+        <p>
+          Last result · Over {previous.over} · {previous.status} ·{" "}
+          {previous.points} pts
+        </p>
+      )}
     </section>
   );
 }
@@ -267,8 +338,6 @@ function Match() {
       ball.over === overNumber,
   );
   const bowler = inn?.bowl[(overNumber - 1) % inn.bowl.length];
-  const [pick, setPick] = useState("");
-  const [locked, lock] = useState(false);
   const [tab, setTab] = useState(0);
   const [panel, setPanel] = useState("");
   const [ask, setAsk] = useState(true);
@@ -384,7 +453,7 @@ function Match() {
         </button>
       </header>
       {view ? (
-        <Flow view={view} pick={locked ? pick : ""} />
+        <Flow view={view} />
       ) : tab === 4 ? (
         <Home watch={() => open("Live")} />
       ) : (
@@ -513,7 +582,7 @@ function Match() {
               )}
               {(tab === 1 || tab === 2) && <Scorecard stats={tab === 2} />}
               <div hidden={tab !== 3} className="social">
-                <Prediction {...{ pick, setPick, locked, lock }} />
+                <Prediction />
                 <Fans
                   messages={messages}
                   send={(m) => setMessages([...messages, m])}
@@ -524,7 +593,7 @@ function Match() {
               <aside>
                 <Radio />
                 <div>
-                  <Prediction {...{ pick, setPick, locked, lock }} />
+                  <Prediction />
                 </div>
                 <Conversation
                   ask={ask}
