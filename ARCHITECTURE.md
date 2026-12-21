@@ -20,7 +20,7 @@ A persisted match row holds the current projection. The cricket engine computes 
 
 A new socket is associated with a match ID and sequence cursor. Replicas read committed deliveries in ascending order and send a score snapshot once caught up. The browser keeps a bounded visible feed and stores its scorecard and cursor in IndexedDB. A reconnect uses the cursor, then computes the missed range from stored deliveries. Socket heartbeats discard abandoned connections.
 
-Session tokens are opaque, stored as digests, expire in seven days, and can be revoked at logout. Public routes expose scores and rankings. Role enforcement and prediction windows are evaluated server-side. Predictions and their points ledger use compound keys for idempotency. Chat acquires a per-user transaction lock before applying the sliding rate limit. Provider outages can leave pending commentary jobs or disallow chat publication when model moderation is configured.
+Session tokens are opaque, stored as digests, expire in seven days, and can be revoked at logout. Public routes expose scores and rankings. Role enforcement and prediction windows are evaluated server-side. Predictions and their points ledger use compound keys for idempotency. Chat acquires a per-user transaction lock before applying the sliding rate limit. Provider outages can leave pending commentary or summary jobs or disallow chat publication when model moderation is configured.
 
 ## Contract
 
@@ -42,6 +42,6 @@ Session tokens are opaque, stored as digests, expire in seven days, and can be r
 
 ## Trade-offs
 
-Next.js and the Node HTTP server share a deployment and origin. The application has SQL-backed work leases, PostgreSQL notifications and optional Redis hints. It uses one simulator match, no external cricket data, no generated audio assets, and no public deployment verification during local development.
+Next.js and the Node HTTP server share a deployment and origin. The application has SQL-backed work leases, PostgreSQL notifications and optional Redis hints. It uses one simulator match and a rolling audio cache. Opt-in Radio requests share one database-leased audio asset per language and delivery. The streaming endpoint supports HTTP byte ranges, and the browser falls back to device speech. The simulator and these playback mechanisms can be verified locally.
 
 The ground-truth cricket model covers the simulator’s T20 delivery types. Rain rules, substitutions, third-umpire reversals and licensed feeds would require provider-specific normalization and corrections. The analytics probability is an illustrative estimate. Browser offline mode uses the last public snapshot. Large historical sequences should use bounded continuation in clients and merit an archival policy before sustained production traffic.

@@ -24,7 +24,7 @@ Run `npm run build && npm start` to test the production build and service worker
 - The built-in simulator plays two T20 innings, scores extras separately, rotates strike, keeps delivery sequence numbers across cycles, and starts another match automatically.
 - Over predictions stay open until the first delivery, including a wide or no-ball. Exact buckets earn 10 points and adjacent buckets earn 3. Incomplete and unplayed overs are void. Rankings carry across demo matches.
 - PostgreSQL stores approved chat and reactions. A server-side rules filter always runs. Setting `GEMINI_API_KEY` adds model moderation, and provider failures return a retryable error.
-- The answer service uses approved score queries and shows evidence. Score commentary is always available. With Gemini configured, the background worker chooses a short line from factual alternatives for each delivery and retries failed jobs. Speech uses the browser’s available voices. Hindi and Hinglish narration cover the recorded ball facts.
+- The answer service uses approved score queries and shows evidence. Score commentary is always available. With Gemini configured, background workers write original commentary and three-highlight recaps, review the prose against scorecard evidence, and retry failed jobs. Radio generates shared, on-demand WAV clips in English, Hindi, and Hinglish. The player falls back to browser speech when clip generation or playback fails. Set `GEMINI_TTS_MODEL` or `GEMINI_TTS_VOICE` to override the defaults.
 - The scorecard is stored in IndexedDB, and the service worker caches the public shell. To enable push, set `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY`. The inbox uses stored wickets. Shot coordinates require a provider that records them.
 - The only cricket feed is the simulator. No licensed feed or fabricated shot coordinates are shown.
 
@@ -44,4 +44,4 @@ See [TEST_REPORT.md](TEST_REPORT.md) for local results and [ARCHITECTURE.md](ARC
 
 ## AI usage
 
-The application’s optional Gemini integration chooses grounded commentary and reviews chat. Match answers are computed server-side from stored facts. Implementation and regression tests were developed with Codex assistance.
+The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
