@@ -1,17 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import { Volume2, Mic } from "lucide-react";
 import { Links } from "./explore";
+import { useSession } from "./session";
+import { useLive } from "./live";
 import { useSpeech } from "./speech";
 const prompts = [
-  "How fast must India score?",
+  "What is the required run rate?",
   "Who is the top scorer?",
-  "What happened at 16.4?",
+  "What happened on the last ball?",
 ];
-const tips = [
-  "India need 38 off 20. Required rate = 38 × 6 / 20 = 11.40.",
-  "Aarav Rao leads with 67 not out off 42 balls.",
-  "Rao hit Cole for six over long-on.",
-];
+type Answer = { answer: string; evidence: { label: string; href: string }[] };
 type Listener = {
   lang: string;
   start: () => void;
@@ -20,7 +18,17 @@ type Listener = {
   onerror: () => void;
   onend: () => void;
 };
-export function Ask({ voice }: { voice: boolean }) {
+export function Ask({
+  voice,
+  compact = false,
+}: {
+  voice: boolean;
+  compact?: boolean;
+}) {
+  const { user, gate, request, ready } = useSession();
+  const { match, status: connection } = useLive();
+  const [response, setResponse] = useState<Answer>();
+  const [pending, setPending] = useState(false);
   const [q, edit] = useState(""),
     [question, submit] = useState(""),
     [status, set] = useState("");
@@ -55,40 +63,75 @@ export function Ask({ voice }: { voice: boolean }) {
     set("Listening…");
     r.start();
   }
-  const index = prompts.findIndex(
-    (p) =>
-      p.toLowerCase().replace("?", "") ===
-      question.toLowerCase().replace(/[?.]/g, ""),
-  );
-  const answer =
-    tips[index] ||
-    "That answer isn’t available in this demo. Try one of the suggested questions.";
+  async function ask(value: string) {
+    if (!user) {
+      sessionStorage.setItem("kb:ask-draft", value);
+      gate(voice ? "voice" : "ask");
+      return;
+    }
+    if (!value.trim() || pending) return;
+    submit(value);
+    setPending(true);
+    setResponse(undefined);
+    set("");
+    try {
+      setResponse(
+        await request<Answer>("/api/matches/demo/ask", {
+          method: "POST",
+          body: JSON.stringify({ question: value }),
+        }),
+      );
+      sessionStorage.removeItem("kb:ask-draft");
+    } catch (error) {
+      set(error instanceof Error ? error.message : "Answer unavailable.");
+    } finally {
+      setPending(false);
+    }
+  }
+  useEffect(() => {
+    const draft = sessionStorage.getItem("kb:ask-draft");
+    if (draft) edit(draft);
+  }, []);
+  const inn = match?.innings.at(-1);
   return (
     <>
       <section className="tile lilac">
-        <small>IND 148/3 · 16.4 overs · Sample answers</small>
+        <small>
+          {inn
+            ? inn.batting.code +
+              " " +
+              inn.runs +
+              "/" +
+              inn.wickets +
+              " · " +
+              match?.overs +
+              " overs"
+            : "Ask about this match"}
+        </small>
         {voice && <Mic size={48} />}
-        {prompts.map((p) => (
-          <button
-            key={p}
-            onClick={() => {
-              edit(p);
-              submit(p);
-            }}
-          >
-            {p}
-          </button>
-        ))}
+        {!compact &&
+          prompts.map((p) => (
+            <button
+              key={p}
+              onClick={() => {
+                edit(p);
+                void ask(p);
+              }}
+            >
+              {p}
+            </button>
+          ))}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            submit(q.trim());
+            void ask(q.trim());
           }}
         >
           <label>
             {voice ? "Editable transcript" : "Your question"}
             <input
               required
+              maxLength={250}
               value={q}
               onChange={(e) => edit(e.target.value)}
               placeholder="Ask about this match"
@@ -98,26 +141,34 @@ export function Ask({ voice }: { voice: boolean }) {
             <Mic size={18} />
             {status === "Listening…" ? "Stop" : "Speak"}
           </button>{" "}
-          <button className="primary">Ask</button>
+          <button
+            className="primary"
+            disabled={!ready || pending || connection !== "Live"}
+          >
+            {pending ? "Checking scorecard…" : user ? "Ask" : "Sign in to ask"}
+          </button>
         </form>
         <small role="status">{status}</small>
-        <Links to={[voice ? "ask" : "voice"]} />
+        <Links to={compact ? ["ask"] : [voice ? "ask" : "voice"]} />
       </section>
-      <section className="tile" aria-live="polite">
-        <h3>{question || "Match context"}</h3>
-        <p>
-          {question ? answer : "Australia 185/6 · India need 38 from 20 balls."}
-        </p>
-        {question && index >= 0 && (
-          <button onClick={() => speak(answer)}>
-            <Volume2 size={18} />
-            {state || "Read aloud"}
-          </button>
-        )}
-        <a href={index === 2 ? "#rewind" : "#scorecard"}>
-          View {index === 2 ? "delivery 16.4" : "scorecard"} →
-        </a>
-      </section>
+      {question && (
+        <section className="tile" aria-live="polite">
+          <h3>{question}</h3>
+          {response && (
+            <>
+              <p>{response.answer}</p>
+              <button onClick={() => speak(response.answer)}>
+                <Volume2 size={18} /> {state || "Read aloud"}
+              </button>
+              {response.evidence.map(({ label, href }) => (
+                <a href={href} key={href}>
+                  View {label} →
+                </a>
+              ))}
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }

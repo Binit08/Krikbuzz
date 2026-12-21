@@ -2,6 +2,7 @@
 import { LiveProvider, useLive, ballMark, oversText } from "./live";
 import { usePicks, type Pick } from "./rankings";
 import { SessionProvider, useSession } from "./session";
+import { Ask } from "./assistant";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
 import { Home, Scorecard } from "./screens";
@@ -20,7 +21,6 @@ import {
   Square,
   AudioLines,
   Target,
-  Send,
   X,
 } from "lucide-react";
 
@@ -255,68 +255,6 @@ function Prediction() {
   );
 }
 
-function Conversation({
-  ask,
-  switchTo,
-}: {
-  ask: boolean;
-  switchTo: (a: boolean) => void;
-}) {
-  const [messages, setMessages] = useState<string[]>([]);
-  const [questions, setQuestions] = useState<string[]>([]);
-  return (
-    <section className="panel chat">
-      <div className="row">
-        {["Expert Ask", "Fan Chat"].map((x, i) => (
-          <button
-            key={x}
-            aria-pressed={ask === (i === 0)}
-            onClick={() => switchTo(i === 0)}
-          >
-            {x}
-          </button>
-        ))}
-      </div>
-      <small>
-        Local demo ·{" "}
-        {ask ? "Try runs, target or overs" : "Messages visible only to you"}
-      </small>
-      {(ask ? questions : messages).map((m, i) => (
-        <p key={i}>{m}</p>
-      ))}
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const q = String(new FormData(form).get("message")).trim();
-          if (!q) return;
-          if (ask)
-            setQuestions([
-              ...questions,
-              q,
-              /runs|target|over|need|score/i.test(q)
-                ? "India are 148/3 after 16.4 overs. Target 186. They need 38 from 20 balls."
-                : "This preview only covers the chase equation.",
-            ]);
-          else setMessages([...messages, q]);
-          form.reset();
-        }}
-      >
-        <input
-          name="message"
-          aria-label="Message"
-          maxLength={250}
-          placeholder={ask ? "Ask a question…" : "Write a message…"}
-        />
-        <button className="round" aria-label="Send">
-          <Send size={18} />
-        </button>
-      </form>
-    </section>
-  );
-}
-
 export default function Page() {
   return (
     <SessionProvider>
@@ -341,7 +279,6 @@ function Match() {
   const bowler = inn?.bowl[(overNumber - 1) % inn.bowl.length];
   const [tab, setTab] = useState(0);
   const [panel, setPanel] = useState("");
-  const [ask, setAsk] = useState(true);
   const [query, search] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
   const [view, select] = useState<View | null>(null);
@@ -371,6 +308,11 @@ function Match() {
       window.removeEventListener("offline", disconnected);
     };
   }, []);
+  useEffect(() => {
+    const target = location.hash.slice(1);
+    if (/^ball-\d+$/.test(target))
+      document.getElementById(target)?.scrollIntoView({ block: "center" });
+  }, [balls, tab, view]);
   function open(name: string) {
     if (sections.includes(name) || Object.hasOwn(titles, name.toLowerCase())) {
       modal.current?.close();
@@ -569,6 +511,11 @@ function Match() {
                             </small>
                           </h3>
                           <p>{ball.commentary}</p>
+                          <small>
+                            {ball.commentarySource === "ai"
+                              ? "AI commentary"
+                              : "Score commentary"}
+                          </small>
                         </div>
                       </div>
                     ))}
@@ -592,10 +539,13 @@ function Match() {
                 <div>
                   <Prediction />
                 </div>
-                <Conversation
-                  ask={ask}
-                  switchTo={(a) => (a ? setAsk(true) : open("Fans"))}
-                />
+                <section className="panel chat">
+                  <div className="row">
+                    <h3>Ask the Match</h3>
+                    <a href="#fans">Fan chat</a>
+                  </div>
+                  <Ask voice={false} compact />
+                </section>
               </aside>
             )}
           </div>

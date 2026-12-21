@@ -79,6 +79,7 @@ export async function advance(pool, interval, settle = async () => {}) {
       row.clock.toISOString(),
     );
     ball.commentary = fallbackCommentary(ball);
+    ball.commentarySource = "score";
     await client.query("INSERT INTO balls VALUES ($1, $2, $3)", [
       "demo",
       seq,

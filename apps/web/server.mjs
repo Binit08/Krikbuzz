@@ -1,6 +1,11 @@
 import { createServer } from "node:http";
 import next from "next";
 import { database, migrate } from "./server/db.mjs";
+import {
+  commentarySchema,
+  enqueueCommentary,
+  processCommentary,
+} from "./server/intelligence.mjs";
 import { chatSchema } from "./server/chat.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
@@ -13,7 +18,10 @@ const hostname = process.env.HOST || "0.0.0.0";
 const port = Number(process.env.PORT || 3000);
 const app = next({ dev, hostname, port, webpack: true });
 const pool = database(process.env.DATABASE_URL);
-await migrate(pool, authSchema + matchSchema + predictionSchema + chatSchema);
+await migrate(
+  pool,
+  authSchema + matchSchema + predictionSchema + chatSchema + commentarySchema,
+);
 await initialiseMatch(pool);
 await app.prepare();
 const handle = app.getRequestHandler();
@@ -40,13 +48,32 @@ setInterval(async () => {
   if (stepping) return;
   stepping = true;
   try {
-    if (await advance(pool, interval, settlePredictions)) stream.pump();
+    if (
+      await advance(pool, interval, async (db, ball) => {
+        await settlePredictions(db, ball);
+        await enqueueCommentary(db, ball);
+      })
+    )
+      stream.pump();
   } catch (error) {
     console.error("Simulator could not advance", error.message);
   } finally {
     stepping = false;
   }
 }, 150).unref();
+const commentaryMetrics = { aiFailures: 0, aiLatencyMs: null };
+let commenting = false;
+setInterval(async () => {
+  if (commenting) return;
+  commenting = true;
+  try {
+    await processCommentary(pool, commentaryMetrics);
+  } catch (error) {
+    console.error("Commentary worker unavailable", error.message);
+  } finally {
+    commenting = false;
+  }
+}, 500).unref();
 server.listen(port, hostname, () =>
   console.log(`Krikbuzz listening on ${hostname}:${port}`),
 );

@@ -97,15 +97,24 @@ export function realtime(server, pool, fallbackUpgrade) {
     let db;
     try {
       db = await pool.connect();
-      await db.query("LISTEN krikbuzz_balls; LISTEN krikbuzz_chat");
+      await db.query(
+        "LISTEN krikbuzz_balls; LISTEN krikbuzz_chat; LISTEN krikbuzz_commentary",
+      );
       if (closed) {
         db.release(true);
         return;
       }
       listener = db;
-      db.on("notification", ({ channel }) => {
+      db.on("notification", ({ channel, payload }) => {
         if (channel === "krikbuzz_chat") publish({ type: "chat_message" });
-        else pump();
+        else if (channel === "krikbuzz_commentary") {
+          const seq = Number(payload);
+          void getBalls(pool, "demo", seq - 1, 1, seq)
+            .then(([ball]) => {
+              if (ball) publish({ type: "commentary", ball });
+            })
+            .catch(() => {});
+        } else pump();
       });
       db.once("error", () => {
         db.release(true);

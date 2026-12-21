@@ -21,6 +21,7 @@ export type Ball = {
   batsman: string;
   bowler: string;
   commentary: string;
+  commentarySource?: "score" | "ai";
   at: string;
 };
 type Team = { name: string; code: string; players: string[] };
@@ -151,6 +152,12 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         if (!active || socket !== ws) return;
         const event = JSON.parse(data);
         if (event.type === "ball") add(event);
+        if (event.type === "commentary") {
+          feed = feed.map((ball) =>
+            ball.seq === event.ball.seq ? event.ball : ball,
+          );
+          setBalls(feed);
+        }
         if (event.type === "score_update") {
           if (recovering && event.match.seq > reconnectCursor)
             setMissed({ from: reconnectCursor, to: event.match.seq });
