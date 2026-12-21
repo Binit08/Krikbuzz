@@ -1,4 +1,6 @@
 "use client";
+import { Flow } from "./flows";
+import { Links, titles, View } from "./explore";
 import { Home, Scorecard, Fans } from "./screens";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -228,9 +230,20 @@ export default function Match() {
   const [query, search] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
   const [messages, setMessages] = useState<string[]>([]);
+  const [view, select] = useState<View | null>(null);
   const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
   useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
+      navigator.serviceWorker.register("/offline.js").catch(() => {});
+    function disconnected() {
+      location.hash = "offline";
+    }
+    if (!navigator.onLine) disconnected();
+    window.addEventListener("offline", disconnected);
     function sync() {
+      modal.current?.close();
+      const key = location.hash.slice(1);
+      select(Object.hasOwn(titles, key) ? (key as View) : null);
       const i = ["live", "scorecard", "stats", "fans", "home"].indexOf(
         location.hash.slice(1),
       );
@@ -239,10 +252,13 @@ export default function Match() {
     }
     sync();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("offline", disconnected);
+    };
   }, []);
   function open(name: string) {
-    if (sections.includes(name)) {
+    if (sections.includes(name) || Object.hasOwn(titles, name.toLowerCase())) {
       modal.current?.close();
       location.hash = name.toLowerCase();
       setTab(sections.indexOf(name));
@@ -278,7 +294,16 @@ export default function Match() {
             <button
               key={name}
               aria-current={
-                name === (tab === 4 ? "Home" : tab === 3 ? "Fans" : "Live")
+                name ===
+                (view
+                  ? view === "ask" || view === "voice"
+                    ? "Ask"
+                    : "Me"
+                  : tab === 4
+                    ? "Home"
+                    : tab === 3
+                      ? "Fans"
+                      : "Live")
                   ? "page"
                   : undefined
               }
@@ -311,7 +336,9 @@ export default function Match() {
           <User />
         </button>
       </header>
-      {tab === 4 ? (
+      {view ? (
+        <Flow view={view} pick={locked ? pick : ""} />
+      ) : tab === 4 ? (
         <Home watch={() => open("Live")} />
       ) : (
         <main>
@@ -368,6 +395,7 @@ export default function Match() {
                   <div className="mobile">
                     <Radio />
                   </div>
+                  <Links to={["radio", "rewind", "summary"]} />
                   <div className="row feed">
                     <h2>Live feed</h2>
                     <button onClick={() => open("Live")}>Go live</button>
@@ -386,6 +414,12 @@ export default function Match() {
                     ))
                     .reverse()}
                 </>
+              )}
+              {(tab === 1 || tab === 2) && (
+                <Links to={["analytics", "scenario", "wheel", "summary"]} />
+              )}
+              {tab === 3 && (
+                <Links to={["leaderboard", "picks", "achievements"]} />
               )}
               {(tab === 1 || tab === 2) && <Scorecard stats={tab === 2} />}
               <div hidden={tab !== 3} className="social">
@@ -418,8 +452,6 @@ export default function Match() {
             <X />
           </button>
         </div>
-        {panel === "Notifications" && <p>No alerts in this demo.</p>}
-        {panel === "Me" && <p>Guest · Match centre preview</p>}
         {panel === "Search" && (
           <>
             <input
@@ -434,9 +466,6 @@ export default function Match() {
                 <p key={b[0]}>{b[1]}</p>
               ))}
           </>
-        )}
-        {(panel === "Ask" || panel === "Fans") && (
-          <Conversation ask={panel === "Ask"} switchTo={() => open("Fans")} />
         )}
       </dialog>
     </>
