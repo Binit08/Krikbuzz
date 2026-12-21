@@ -1,111 +1,158 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({ channel: "chrome" });
-try {
-  const page = await browser.newPage();
-  await page.goto("http://127.0.0.1:3103", { waitUntil: "networkidle" });
-  for (const width of [360, 390, 768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    const size = await page.evaluate(
-      () => document.documentElement.scrollWidth,
-    );
-    console.log(width, size);
-    assert.equal(size, width);
-  }
-  await page.locator("aside .prediction button").first().click();
-  await page.locator("aside .lock").click();
-  await page.locator(".tabs button").last().click();
-  assert.match(await page.locator("article .lock").innerText(), /locked/);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Ask", exact: true }).click();
+import { randomUUID } from "node:crypto";
 
-  await page.locator(".flowTitle").waitFor();
+const origin = process.env.TEST_ORIGIN ?? "http://127.0.0.1:3103";
+const browser = await chromium.launch({ channel: "chrome" });
+const issues = [];
+try {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => issues.push(error.message));
+  async function go(view, selector) {
+    await page.evaluate((value) => {
+      location.hash = value;
+    }, view);
+    await page.locator(selector).first().waitFor();
+  }
+  async function live() {
+    await page.waitForFunction(
+      () => document.querySelector("header .status")?.textContent === "Live",
+    );
+  }
+  await page.goto(origin);
+  await live();
+  await page.locator(".delivery").first().waitFor();
+  assert.match(
+    await page.locator(".score h1").innerText(),
+    /(?:AUS|IND) \d+\/\d+/,
+  );
+
+  await go("fans", "article .fans");
+  await page.getByRole("button", { name: "Sign in to predict" }).click();
+  await page.getByRole("heading", { name: "Log in", exact: true }).waitFor();
+  await page.getByRole("link", { name: "New fan? Create an account" }).click();
+  const email = "browser-" + randomUUID() + "@example.test";
+  await page.getByLabel("Display name").fill("Browser Fan");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("Browser-test-1234");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await page.waitForURL("**/#fans");
+  await live();
+  const prediction = page.locator("article .prediction");
+  await prediction.getByRole("button", { name: "0-5", exact: true }).click();
+  await prediction.getByRole("button", { name: "Lock prediction" }).click();
+  await page.getByRole("button", { name: /Pick saved/ }).waitFor();
+
+  await page.getByLabel("Fan message").fill("Great over from the browser!");
+  await page.getByLabel("Choose emoji").click();
+  await page.locator(".emojiMenu button").first().click();
+  await page.getByRole("button", { name: "Send message" }).click();
+  const chat = page
+    .locator(".chatLine")
+    .filter({ hasText: "Great over from the browser!" });
+  await chat.waitFor();
+  assert.match(await chat.innerText(), /🔥/u);
+  await chat.getByRole("button", { name: "Fire reaction" }).click();
+  await chat
+    .getByRole("button", { name: "Fire reaction", pressed: true })
+    .waitFor();
+
+  await page.getByLabel("Fan message").fill("Go die");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page
+    .getByText("Message blocked. Please rephrase.", { exact: true })
+    .waitFor();
+  await go("ask", ".flow[data-view=ask]");
+  await page.getByRole("button", { name: "Who is the top scorer?" }).click();
+  await page.getByRole("link", { name: "View Scorecard" }).waitFor();
+  await page.getByRole("link", { name: "View Scorecard" }).click();
+  await page.getByRole("table", { name: /batting/ }).waitFor();
+
+  await page.reload();
+  await live();
+  await go("me", ".flow[data-view=me]");
+  await page
+    .getByRole("heading", { name: "Browser Fan", exact: true })
+    .waitFor();
+  await page
+    .locator(".numbers")
+    .getByText("Accuracy", { exact: true })
+    .waitFor();
+
+  const views = {
+    live: ".score",
+    home: ".hero",
+    scorecard: ".tables",
+    stats: ".insights",
+    fans: "article .fans",
+    me: ".flow[data-view=me]",
+    login: ".flow[data-view=login]",
+    signup: ".flow[data-view=signup]",
+    settings: ".flow[data-view=settings]",
+    achievements: ".flow[data-view=achievements]",
+    leaderboard: ".flow[data-view=leaderboard]",
+    picks: ".flow[data-view=picks]",
+    ask: ".flow[data-view=ask]",
+    voice: ".flow[data-view=voice]",
+    radio: ".flow[data-view=radio]",
+    rewind: ".flow[data-view=rewind]",
+    history: ".flow[data-view=history]",
+    results: ".flow[data-view=results]",
+    summary: ".flow[data-view=summary]",
+    analytics: ".flow[data-view=analytics]",
+    scenario: ".flow[data-view=scenario]",
+    wheel: ".flow[data-view=wheel]",
+    notifications: ".flow[data-view=notifications]",
+    offline: ".flow[data-view=offline]",
+    admin: ".flow[data-view=admin]",
+  };
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const view of ["home", "scorecard", "stats", "fans"]) {
-      await page.evaluate((v) => (location.hash = v), view);
-      const sel = {
-        home: ".hero",
-        scorecard: ".tables:first-child",
-        stats: ".insights:first-child",
-        fans: ".fans",
-      }[view];
-      await page.waitForSelector(sel, { timeout: 3000 });
+    for (const [view, selector] of Object.entries(views)) {
+      await go(view, selector);
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth),
         width,
-        view,
-      );
-      if (view === "scorecard") {
-        await page.locator(".innings button").last().click();
-        assert.match(await page.locator(".tables").innerText(), /185/);
-      }
-      if (view === "fans") {
-        const fire = page.getByRole("button", { name: "Fire", exact: true });
-        await fire.click();
-        assert.match(await fire.innerText(), /5/);
-        await fire.click();
-        await page.getByLabel("Fan message").fill("Great six!");
-        await page.getByLabel("Choose emoji").click();
-        await page.locator(".emojiMenu button").first().click();
-        assert.match(await page.getByLabel("Fan message").inputValue(), /🔥/);
-        if (width === 390 || width === 1440)
-          await page
-            .locator(".fans")
-            .screenshot({ path: "/private/tmp/kbchat" + width + ".png" });
-        await page
-          .locator('.fans form button[aria-label="Send message"]')
-          .click();
-        assert.match(await page.locator(".fans").innerText(), /Great six!/);
-      }
-    }
-    for (const screen of [
-      "me",
-      "login",
-      "signup",
-      "settings",
-      "achievements",
-      "leaderboard",
-      "picks",
-      "ask",
-      "voice",
-      "radio",
-      "rewind",
-      "history",
-      "results",
-      "summary",
-      "analytics",
-      "scenario",
-      "wheel",
-      "notifications",
-      "offline",
-      "admin",
-    ]) {
-      await page.evaluate((v) => (location.hash = v), screen);
-      await page.waitForFunction(
-        (v) => document.querySelector(".flow")?.dataset.view === v,
-        screen,
-        { timeout: 3000 },
-      );
-      assert.equal(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-        width,
-        screen,
+        view + " at " + width,
       );
     }
-    console.log(width, "all pages passed");
+    console.log(width + " px: " + Object.keys(views).length + " views fit");
   }
-  await page.goto("http://127.0.0.1:3103/#scenario");
-  await page.locator("input[type=range]").press("Home");
-  await page.getByText("16.29").waitFor({ timeout: 3000 });
-  await page.goto("http://127.0.0.1:3103/#ask");
-  await page.getByText("How fast must India score?").first().click();
-  await page.getByText(/38 × 6/).waitFor({ timeout: 3000 });
+
+  await go("me", views.me);
+  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("heading", { name: "Guest fan" }).waitFor();
+  await go("admin", views.admin);
+  await page
+    .getByText("Administrator access required.", { exact: true })
+    .waitFor();
+
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
-  await page.context().setOffline(true);
+  await context.setOffline(true);
   await page.reload();
-  await page.locator(".snapshot table").first().waitFor({ timeout: 5000 });
-  console.log("Scenario, Ask and offline reload passed");
+  await page
+    .getByRole("heading", { name: "Offline scorecard", exact: true })
+    .last()
+    .waitFor();
+  await page.locator(".snapshot table").first().waitFor();
+  await page.getByText(/saved score may be stale/).waitFor();
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  await context.setOffline(false);
+  await live();
+  await go("rewind", views.rewind);
+  await page
+    .getByText(/deliveries missed/)
+    .first()
+    .waitFor();
+  assert.deepEqual(issues, []);
+  console.log(
+    "Guest access, auth, prediction, chat, reactions, Ask, admin denial, offline reload and rewind passed",
+  );
 } finally {
   await browser.close();
 }
