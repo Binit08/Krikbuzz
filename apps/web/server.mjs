@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import next from "next";
 import { database, migrate } from "./server/db.mjs";
+import { chatSchema } from "./server/chat.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
@@ -12,7 +13,7 @@ const hostname = process.env.HOST || "0.0.0.0";
 const port = Number(process.env.PORT || 3000);
 const app = next({ dev, hostname, port, webpack: true });
 const pool = database(process.env.DATABASE_URL);
-await migrate(pool, authSchema + matchSchema + predictionSchema);
+await migrate(pool, authSchema + matchSchema + predictionSchema + chatSchema);
 await initialiseMatch(pool);
 await app.prepare();
 const handle = app.getRequestHandler();

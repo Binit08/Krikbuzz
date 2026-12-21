@@ -4,7 +4,8 @@ import { usePicks, type Pick } from "./rankings";
 import { SessionProvider, useSession } from "./session";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
-import { Home, Scorecard, Fans, type FanMessage } from "./screens";
+import { Home, Scorecard } from "./screens";
+import { Fans } from "./chat";
 import { useState, useRef, useEffect } from "react";
 import {
   ArrowLeft,
@@ -343,7 +344,6 @@ function Match() {
   const [ask, setAsk] = useState(true);
   const [query, search] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
-  const [messages, setMessages] = useState<FanMessage[]>([]);
   const [view, select] = useState<View | null>(null);
   const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
   useEffect(() => {
@@ -583,10 +583,7 @@ function Match() {
               {(tab === 1 || tab === 2) && <Scorecard stats={tab === 2} />}
               <div hidden={tab !== 3} className="social">
                 <Prediction />
-                <Fans
-                  messages={messages}
-                  send={(m) => setMessages([...messages, m])}
-                />
+                <Fans />
               </div>
             </article>
             {tab === 0 && (

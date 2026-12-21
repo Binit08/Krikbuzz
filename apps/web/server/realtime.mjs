@@ -97,13 +97,16 @@ export function realtime(server, pool, fallbackUpgrade) {
     let db;
     try {
       db = await pool.connect();
-      await db.query("LISTEN krikbuzz_balls");
+      await db.query("LISTEN krikbuzz_balls; LISTEN krikbuzz_chat");
       if (closed) {
         db.release(true);
         return;
       }
       listener = db;
-      db.on("notification", pump);
+      db.on("notification", ({ channel }) => {
+        if (channel === "krikbuzz_chat") publish({ type: "chat_message" });
+        else pump();
+      });
       db.once("error", () => {
         db.release(true);
         listener = null;

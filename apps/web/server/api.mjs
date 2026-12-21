@@ -1,5 +1,6 @@
 import { predictionRoute } from "./predictions.mjs";
 import { matchRoute } from "./matches.mjs";
+import { chatRoute } from "./chat.mjs";
 import { authRoute } from "./auth.mjs";
 import { HttpError, json } from "./http.mjs";
 
@@ -11,6 +12,11 @@ export function api(pool) {
         return json(response, { status: "ok" });
       }
       if (await authRoute(pool, request, response, url.pathname)) return;
+      if (
+        url.pathname.includes("/chat") &&
+        (await chatRoute(pool, request, response, url))
+      )
+        return;
       if (await predictionRoute(pool, request, response, url)) return;
       if (await matchRoute(pool, request, response, url)) return;
       throw new HttpError(404, "Endpoint not found.");
