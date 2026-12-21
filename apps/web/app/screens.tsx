@@ -1,3 +1,4 @@
+import { Links } from "./explore";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -26,6 +27,7 @@ export function Home({ watch }: { watch: () => void }) {
           Watch live <ArrowUpRight />
         </button>
       </section>
+      <Links to={["history", "leaderboard", "radio", "rewind"]} />
       <div className="homeSections">
         <section>
           <h3>Upcoming matches</h3>
@@ -88,7 +90,7 @@ type Innings = {
   stands: string[];
   overs: number[];
 };
-const innings: Innings[] = [
+export const innings: Innings[] = [
   {
     team: "India",
     total: "148/3 (16.4)",
@@ -290,6 +292,8 @@ export function Fans({
   send: (text: string) => void;
 }) {
   const [likes, setLikes] = useState([false, false]);
+  const [notice, report] = useState("");
+  const [times, update] = useState<number[]>([]);
   return (
     <section className="panel fans">
       <h2>Fan chat</h2>
@@ -329,7 +333,17 @@ export function Fans({
           e.preventDefault();
           const form = e.currentTarget;
           const text = String(new FormData(form).get("text")).trim();
-          if (text) send(text);
+          const now = Date.now(),
+            recent = times.filter((t) => now - t < 10000);
+          if (!text) return;
+          if (!navigator.onLine) return report("Offline. Reconnect to send.");
+          if (recent.length >= 5)
+            return report("Five messages in ten seconds. Try again shortly.");
+          if (/\b(idiot|moron)\b/i.test(text))
+            return report("Message blocked by demo filter. Please rephrase.");
+          report("");
+          update([...recent, now]);
+          send(text);
           form.reset();
         }}
       >
@@ -341,6 +355,9 @@ export function Fans({
         />
         <button>Send</button>
       </form>
+      <p role="status" hidden={!notice}>
+        {notice}
+      </p>
     </section>
   );
 }
