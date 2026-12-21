@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Bell, Activity, WifiOff } from "lucide-react";
 import { usePref, Links } from "./explore";
+import { ist, useLive } from "./live";
 import { Scorecard } from "./screens";
 export function Alerts() {
   const [permission, set] = useState(""),
@@ -50,32 +51,28 @@ export function Alerts() {
   );
 }
 export function Offline() {
-  const [state, set] = useState("Checking connection…");
-  useEffect(() => {
-    function check() {
-      set(
-        navigator.onLine
-          ? "Online · Offline view preview"
-          : "Offline · Showing saved data",
-      );
-    }
-    check();
-    window.addEventListener("online", check);
-    window.addEventListener("offline", check);
-    return () => {
-      window.removeEventListener("online", check);
-      window.removeEventListener("offline", check);
-    };
-  }, []);
+  const { match, status } = useLive();
   return (
     <section className="snapshot">
       <div className="tile peach">
         <WifiOff />
-        <h3>{state}</h3>
-        <p>Sample snapshot at 16.4 overs · IND 148/3</p>
-        <a href="#rewind">Review last four balls →</a>
+        <h3>
+          {status === "Live"
+            ? "Connected to the live match"
+            : status === "Offline"
+              ? "Offline scorecard"
+              : "Reconnecting to the match"}
+        </h3>
+        <p>
+          {match
+            ? "Score last updated " +
+              ist(match.at) +
+              (status !== "Live" ? ". The saved score may be stale." : ".")
+            : "No saved scorecard is available yet."}
+        </p>
+        {status === "Live" && <a href="#live">Go live →</a>}
       </div>
-      <Scorecard stats={false} />
+      {match && <Scorecard stats={false} saved={match} />}
     </section>
   );
 }

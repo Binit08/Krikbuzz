@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { readScore, writeScore } from "./cache";
 import { requestJson } from "./session";
 
 export type Ball = {
@@ -163,6 +164,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           if (recovering && event.match.seq > reconnectCursor)
             setMissed({ from: reconnectCursor, to: event.match.seq });
           setMatch(event.match);
+          void writeScore({ match: event.match, balls: feed }).catch(() => {});
           setBalls(feed);
           setStatus("Live");
           synced = true;
@@ -194,28 +196,44 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       socket?.close();
     }
     window.addEventListener("offline", offline);
+    let initialised = false;
     async function start() {
-      try {
-        const { balls } = await requestJson<{ balls: Ball[] }>(
-          "/api/matches/demo/commentary",
-        );
-        if (!active) return;
-        feed = balls;
-        last = feed.at(-1)?.seq ?? 0;
-      } catch {
-        // A socket can recover directly from the delivery log.
+      const saved = await readScore().catch(() => undefined);
+      if (!active) return;
+      if (saved) {
+        setMatch(saved.match);
+        setBalls(saved.balls);
+        feed = saved.balls;
+        last = saved.match.seq;
+        missedSince = last;
+        recovering = true;
+      } else if (navigator.onLine) {
+        try {
+          const { balls } = await requestJson<{ balls: Ball[] }>(
+            "/api/matches/demo/commentary",
+          );
+          if (!active) return;
+          feed = balls;
+          last = feed.at(-1)?.seq ?? 0;
+        } catch {
+          // A socket can recover directly from the delivery log.
+        }
       }
+      initialised = true;
       if (!navigator.onLine) setStatus("Offline");
       connect();
     }
+    function online() {
+      if (initialised) connect();
+    }
     void start();
-    window.addEventListener("online", connect);
+    window.addEventListener("online", online);
     return () => {
       active = false;
       clearTimeout(timer);
       socket?.close();
       window.removeEventListener("offline", offline);
-      window.removeEventListener("online", connect);
+      window.removeEventListener("online", online);
     };
   }, []);
   return (
