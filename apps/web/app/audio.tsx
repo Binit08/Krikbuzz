@@ -3,6 +3,7 @@ import { Play, Square, Radio } from "lucide-react";
 import { Links, type View, usePref } from "./explore";
 import { type Ball, ballMark, useLive } from "./live";
 import { requestJson } from "./session";
+import { radioCaption, useRadioPlayback } from "./radio-playback";
 import { useSpeech } from "./speech";
 
 type Replay = {
@@ -14,26 +15,6 @@ type Replay = {
   balls: Ball[];
 };
 
-function translated(ball: Ball, language: string) {
-  if (language === "0") return ball.commentary;
-  if (language === "1") {
-    return (
-      ball.bowler +
-      " की गेंद, " +
-      ball.batsman +
-      " के लिए। " +
-      (ball.wicket ? "विकेट।" : ball.runs ? ball.runs + " रन।" : "कोई रन नहीं।")
-    );
-  }
-  return (
-    ball.bowler +
-    " ki ball, " +
-    ball.batsman +
-    " ke liye. " +
-    (ball.wicket ? "Wicket." : ball.runs ? ball.runs + " runs." : "Dot ball.")
-  );
-}
-
 export function AudioPage({ view }: { view: View }) {
   const [language, changeLanguage] = usePref("language", "0");
   const [volume, changeVolume] = usePref("volume", "80");
@@ -41,11 +22,15 @@ export function AudioPage({ view }: { view: View }) {
   const [replay, setReplay] = useState<Replay>();
   const [notice, setNotice] = useState("");
   const { match, balls, missed, status } = useLive();
-  const { speak, state, play, stop } = useSpeech();
-  const lastSpoken = useRef(0);
-  const latest = balls.at(-1);
+  const { speak, state } = useSpeech();
   const rewind = view === "rewind";
   const settings = view === "settings";
+  const { play, stop, active, label } = useRadioPlayback(
+    Number(volume) / 100,
+    !rewind,
+  );
+  const lastSpoken = useRef(0);
+  const latest = balls.at(-1);
   const text = rewind
     ? replay
       ? replay.deliveries +
@@ -60,7 +45,7 @@ export function AudioPage({ view }: { view: View }) {
         " sixes."
       : ""
     : latest
-      ? translated(latest, language)
+      ? radioCaption(latest, language)
       : "";
   const from = missed?.from;
   const to = missed?.to;
@@ -86,30 +71,23 @@ export function AudioPage({ view }: { view: View }) {
   }, [rewind, from, to, status]);
 
   useEffect(() => {
-    if (!playing || !latest || lastSpoken.current === latest.seq) return;
+    if (!playing || !latest || active || lastSpoken.current === latest.seq)
+      return;
     lastSpoken.current = latest.seq;
-    play(
-      translated(latest, language),
-      language === "1" ? "hi-IN" : "en-IN",
-      Number(volume) / 100,
-    );
-  }, [playing, latest, language, volume, play]);
+    play(latest, language);
+  }, [playing, latest, language, active, play]);
 
   function toggle() {
-    if (rewind || settings) {
-      speak(
-        text,
-        rewind || language !== "1" ? "en-IN" : "hi-IN",
-        Number(volume) / 100,
-      );
-    } else if (playing) {
+    if (rewind) {
+      speak(text, "en-IN", Number(volume) / 100);
+    } else if (playing || active) {
       setPlaying(false);
       lastSpoken.current = 0;
       stop();
     } else if (latest) {
       lastSpoken.current = latest.seq;
-      play(text, language === "1" ? "hi-IN" : "en-IN", Number(volume) / 100);
-      setPlaying(true);
+      play(latest, language);
+      if (!settings) setPlaying(true);
     }
   }
 
@@ -157,15 +135,15 @@ export function AudioPage({ view }: { view: View }) {
           </>
         )}
         <button className="primary" onClick={toggle} disabled={!text}>
-          {playing || state === "Playing" ? <Square /> : <Play />}
-          {playing || state === "Playing"
+          {playing || active || state === "Playing" ? <Square /> : <Play />}
+          {playing || active || state === "Playing"
             ? "Stop"
             : rewind
               ? "Listen to recap"
               : "Play commentary"}
         </button>
         <small role="status">
-          {state ||
+          {(rewind ? state : label) ||
             (rewind
               ? "Browser narration"
               : playing

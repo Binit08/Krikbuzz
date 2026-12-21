@@ -22,6 +22,7 @@ import {
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
+import { radioSchema } from "./server/radio.mjs";
 import { redisBus } from "./server/redis.mjs";
 import { realtime } from "./server/realtime.mjs";
 import { api } from "./server/api.mjs";
@@ -39,6 +40,7 @@ await migrate(
     chatSchema +
     commentarySchema +
     summarySchema +
+    radioSchema +
     pushSchema +
     adminSchema,
 );

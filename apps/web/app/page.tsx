@@ -2,6 +2,7 @@
 import { LiveProvider, useLive, ballMark, oversText } from "./live";
 import { usePicks, type Pick } from "./rankings";
 import { SessionProvider, useSession } from "./session";
+import { useRadioPlayback } from "./radio-playback";
 import { Ask } from "./assistant";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
@@ -94,30 +95,11 @@ function Score() {
 
 function Radio() {
   const { balls } = useLive();
-  const commentary = balls.at(-1)?.commentary;
-  const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState(false);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  const latest = balls.at(-1);
+  const { active: playing, label, play, stop } = useRadioPlayback(0.8);
   function toggle() {
-    if (!window.speechSynthesis) {
-      setError(true);
-      return;
-    }
-    if (playing) {
-      window.speechSynthesis.cancel();
-      setPlaying(false);
-      return;
-    }
-    if (!commentary) return;
-    const voice = new SpeechSynthesisUtterance(commentary);
-    voice.lang = "en-IN";
-    voice.onend = () => setPlaying(false);
-    voice.onerror = (e) => {
-      setPlaying(false);
-      if (!["canceled", "interrupted"].includes(e.error)) setError(true);
-    };
-    setPlaying(true);
-    window.speechSynthesis.speak(voice);
+    if (playing) stop();
+    else if (latest) play(latest, "0");
   }
   return (
     <section className="panel radio">
@@ -126,15 +108,13 @@ function Radio() {
           className="round"
           aria-label={playing ? "Stop commentary" : "Read latest ball aloud"}
           onClick={toggle}
-          disabled={!commentary}
+          disabled={!latest}
         >
           {playing ? <Square /> : <Play />}
         </button>
         <div>
           <h3>Krikbuzz Radio</h3>
-          <small>
-            {error ? "Audio unavailable" : "English · Demo commentary"}
-          </small>
+          <small>{label || "Latest delivery"}</small>
         </div>
         <AudioLines size={32} className={playing ? "playing" : ""} />
       </div>
