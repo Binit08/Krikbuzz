@@ -117,5 +117,9 @@ test(
       await call("/api/me/predictions", undefined, fan.token)
     ).json();
     assert.equal(predictions[0].actualRuns, 1);
+    const { stats } = await (
+      await call("/api/me/stats", undefined, fan.token)
+    ).json();
+    assert.deepEqual(stats, { points: 10, settled: 1, correct: 1, rank: 1 });
   },
 );

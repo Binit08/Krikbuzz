@@ -1,15 +1,40 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLive } from "./live";
 import { Trophy } from "lucide-react";
 import { Links, type View, titles } from "./explore";
 import { requestJson, useSession, type User } from "./session";
 
 export function Account({ view }: { view: View }) {
-  const { user, ready, signIn, signOut } = useSession();
+  const { user, ready, signIn, signOut, request } = useSession();
+  const { match } = useLive();
+  const [stats, setStats] = useState<{
+    userId: number;
+    rank: number | null;
+    points: number;
+    settled: number;
+    correct: number;
+  }>();
   const [show, toggle] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const signup = view === "signup";
 
+  const userId = user?.id;
+  useEffect(() => {
+    if (view !== "me" || !userId) return;
+    const controller = new AbortController();
+    void request<{ stats: Omit<NonNullable<typeof stats>, "userId"> }>(
+      "/api/me/stats",
+      { signal: controller.signal },
+    )
+      .then(({ stats }) => {
+        if (!controller.signal.aborted) setStats({ ...stats, userId });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+    // Refresh after possible settlements.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, userId, match?.seq]);
   if (view === "me")
     return (
       <>
@@ -20,6 +45,24 @@ export function Account({ view }: { view: View }) {
           {user ? (
             <>
               <p>{user.email}</p>
+              {stats && stats.userId === user.id && (
+                <div className="numbers">
+                  <strong>
+                    {stats.rank === null ? "–" : "#" + stats.rank}
+                    <small>Rank</small>
+                  </strong>
+                  <strong>
+                    {stats.points}
+                    <small>Points</small>
+                  </strong>
+                  <strong>
+                    {stats.settled
+                      ? Math.round((100 * stats.correct) / stats.settled) + "%"
+                      : "–"}
+                    <small>Accuracy</small>
+                  </strong>
+                </div>
+              )}
               <button
                 disabled={pending}
                 onClick={async () => {

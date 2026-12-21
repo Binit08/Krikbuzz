@@ -70,6 +70,28 @@ export async function settlePredictions(db, ball) {
 
 export async function predictionRoute(pool, request, response, url) {
   const { method } = request;
+  if (method === "GET" && url.pathname === "/api/me/stats") {
+    const user = await requireUser(pool, request);
+    const {
+      rows: [stats],
+    } = await pool.query(
+      `
+      WITH scores AS (
+        SELECT user_id, sum(points)::int AS points, count(*)::int AS settled,
+          count(*) FILTER (WHERE points=10)::int AS correct
+        FROM points_ledger WHERE match_id='demo' GROUP BY user_id
+      ), ranked AS (
+        SELECT *, (rank() OVER (ORDER BY points DESC))::int AS rank FROM scores
+      )
+      SELECT points, settled, correct, rank FROM ranked WHERE user_id=$1
+    `,
+      [user.id],
+    );
+    json(response, {
+      stats: stats ?? { points: 0, settled: 0, correct: 0, rank: null },
+    });
+    return true;
+  }
   if (method === "GET" && url.pathname === "/api/me/predictions") {
     const user = await requireUser(pool, request);
     const { rows } = await pool.query(

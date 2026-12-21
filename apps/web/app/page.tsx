@@ -151,6 +151,13 @@ function Prediction() {
   const [submitted, setSubmitted] = useState<Pick & { userId: number }>();
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState({ key: "", text: "" });
+  useEffect(() => {
+    const draft = sessionStorage.getItem("kb:prediction-draft");
+    if (!draft) return;
+    const [cycle, innings, over, bucket] = draft.split(":");
+    if (["0-5", "6-10", "11+"].includes(bucket))
+      setSelected({ key: [cycle, innings, over].join(":"), bucket });
+  }, []);
   const over = match?.predictionOver;
   const key = [match?.cycle, match?.active, over].join(":");
   const bucket = selected.key === key ? selected.bucket : "";
@@ -166,6 +173,8 @@ function Prediction() {
   const previous = picks.find((pick) => pick.status !== "pending");
   async function submit() {
     if (!user) {
+      if (bucket)
+        sessionStorage.setItem("kb:prediction-draft", key + ":" + bucket);
       gate("fans");
       return;
     }
@@ -185,6 +194,7 @@ function Prediction() {
         },
       );
       setSubmitted({ ...prediction, userId: user.id });
+      sessionStorage.removeItem("kb:prediction-draft");
       refresh();
     } catch (error) {
       setResult({
