@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { checkControls } from "./check-controls.mjs";
 import { randomUUID } from "node:crypto";
 
 const origin = process.env.TEST_ORIGIN ?? "http://127.0.0.1:3103";
@@ -10,6 +11,7 @@ try {
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => issues.push(error.message));
   async function go(view, selector) {
     await page.evaluate((value) => {
@@ -48,13 +50,12 @@ try {
   await prediction.getByRole("button", { name: "Lock prediction" }).click();
   await page.getByRole("button", { name: /Pick saved/ }).waitFor();
 
-  await page.getByLabel("Fan message").fill("Great over from the browser!");
+  const chatText = "Great over from the browser! " + randomUUID().slice(0, 8);
+  await page.getByLabel("Fan message").fill(chatText);
   await page.getByLabel("Choose emoji").click();
   await page.locator(".emojiMenu button").first().click();
   await page.getByRole("button", { name: "Send message" }).click();
-  const chat = page
-    .locator(".chatLine")
-    .filter({ hasText: "Great over from the browser!" });
+  const chat = page.locator(".chatLine").filter({ hasText: chatText });
   await chat.waitFor();
   assert.match(await chat.innerText(), /🔥/u);
   await chat.getByRole("button", { name: "Fire reaction" }).click();
@@ -124,9 +125,29 @@ try {
     console.log(width + " px: " + Object.keys(views).length + " views fit");
   }
 
+  await checkControls(page, go, origin);
+  console.log(
+    "Page navigation, match tabs, scorecard, charts, summary, voice, and streamed Radio controls passed",
+  );
   await go("me", views.me);
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByRole("heading", { name: "Guest fan" }).waitFor();
+  await go("login", views.login);
+  const password = page.getByLabel("Password", { exact: true });
+  await page.getByLabel("Email").fill(email);
+  await password.fill("Wrong-password");
+  await page.getByLabel("Show password").check();
+  assert.equal(await password.getAttribute("type"), "text");
+  await page.getByLabel("Show password").uncheck();
+  assert.equal(await password.getAttribute("type"), "password");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.getByText("Email or password is incorrect.").waitFor();
+  await password.fill("Browser-test-1234");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page
+    .getByRole("heading", { name: "Browser Fan", exact: true })
+    .waitFor();
+  await page.getByRole("button", { name: "Log out" }).click();
   await go("admin", views.admin);
   await page
     .getByText("Administrator access required.", { exact: true })
