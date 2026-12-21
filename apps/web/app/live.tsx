@@ -126,6 +126,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let synced = false;
     let recovering = false;
     let reconnectCursor = 0;
+    let missedSince: number | null = null;
     let delay = 500;
     let feed: Ball[] = [];
     function add(ball: Ball) {
@@ -139,7 +140,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     function connect() {
       clearTimeout(timer);
       if (!active || !navigator.onLine || socket) return;
-      reconnectCursor = last;
+      reconnectCursor = missedSince ?? last;
       const url = new URL("/ws", location.href);
       url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
       url.search = new URLSearchParams({
@@ -166,6 +167,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           setStatus("Live");
           synced = true;
           recovering = false;
+          missedSince = null;
           delay = 500;
         } else if (event.type !== "ball") {
           window.dispatchEvent(
@@ -180,6 +182,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           last = 0;
           feed = [];
         }
+        if (synced && !recovering) missedSince = last;
         recovering ||= synced;
         setStatus(navigator.onLine ? "Reconnecting" : "Offline");
         timer = setTimeout(connect, delay);

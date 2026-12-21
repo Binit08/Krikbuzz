@@ -1,28 +1,49 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
 export function useSpeech() {
-  const [state, set] = useState("");
-  useEffect(() => () => speechSynthesisStop(), []);
-  function speechSynthesisStop() {
-    window.speechSynthesis?.cancel();
-  }
-  function speak(text: string, lang = "en-IN", volume = 1) {
+  const [state, setState] = useState("");
+  const current = useRef<SpeechSynthesisUtterance | null>(null);
+
+  const cancel = useCallback(() => {
+    if (current.current) window.speechSynthesis?.cancel();
+    current.current = null;
+  }, []);
+  useEffect(() => cancel, [cancel]);
+
+  const stop = useCallback(() => {
+    cancel();
+    setState("");
+  }, [cancel]);
+
+  const play = useCallback((text: string, lang = "en-IN", volume = 1) => {
     if (!window.speechSynthesis) {
-      set("Audio unavailable");
+      setState("Audio unavailable");
       return;
     }
-    if (state === "Playing") {
-      speechSynthesisStop();
-      set("");
-      return;
-    }
-    speechSynthesisStop();
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
+    current.current = utterance;
     utterance.lang = lang;
-    utterance.volume = volume;
-    utterance.onend = () => set("");
-    utterance.onerror = () => set("Playback ended or unavailable");
-    set("Playing");
+    utterance.volume = Math.min(1, Math.max(0, volume));
+    const finish = (next: string) => {
+      if (current.current !== utterance) return;
+      current.current = null;
+      setState(next);
+    };
+    utterance.onend = () => finish("");
+    utterance.onerror = (event) =>
+      finish(
+        event.error === "canceled" || event.error === "interrupted"
+          ? ""
+          : "Audio unavailable",
+      );
+    setState("Playing");
     window.speechSynthesis.speak(utterance);
+  }, []);
+
+  function speak(text: string, lang = "en-IN", volume = 1) {
+    if (state === "Playing") stop();
+    else play(text, lang, volume);
   }
-  return { state, speak };
+  return { state, speak, play, stop };
 }
