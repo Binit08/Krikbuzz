@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { adminSchema, updateMetrics } from "./server/admin.mjs";
 import { createServer } from "node:http";
 import next from "next";
 import { database, migrate } from "./server/db.mjs";
@@ -30,12 +32,14 @@ await migrate(
     predictionSchema +
     chatSchema +
     commentarySchema +
-    pushSchema,
+    pushSchema +
+    adminSchema,
 );
 await initialiseMatch(pool);
 await app.prepare();
 const handle = app.getRequestHandler();
-const dispatch = api(pool);
+const interval = 2800;
+const dispatch = api(pool, { deliver, interval });
 const server = createServer((request, response) => {
   let url;
   try {
@@ -52,20 +56,21 @@ const server = createServer((request, response) => {
     });
 });
 const stream = realtime(server, pool, app.getUpgradeHandler());
+async function deliver(gap) {
+  const ball = await advance(pool, gap, async (db, ball) => {
+    await settlePredictions(db, ball);
+    await enqueueCommentary(db, ball);
+    await enqueuePush(db, ball);
+  });
+  if (ball) stream.pump();
+  return ball;
+}
 let stepping = false;
-const interval = 2800;
 setInterval(async () => {
   if (stepping) return;
   stepping = true;
   try {
-    if (
-      await advance(pool, interval, async (db, ball) => {
-        await settlePredictions(db, ball);
-        await enqueueCommentary(db, ball);
-        await enqueuePush(db, ball);
-      })
-    )
-      stream.pump();
+    await deliver(interval);
   } catch (error) {
     console.error("Simulator could not advance", error.message);
   } finally {
@@ -97,6 +102,16 @@ setInterval(async () => {
     pushing = false;
   }
 }, 1000).unref();
+const instance = process.env.RAILWAY_REPLICA_ID || randomUUID();
+function recordMetrics() {
+  void updateMetrics(pool, instance, stream, commentaryMetrics, {
+    ready: () => false,
+  }).catch((error) =>
+    console.error("Could not record instance metrics", error.message),
+  );
+}
+recordMetrics();
+setInterval(recordMetrics, 5000).unref();
 server.listen(port, hostname, () =>
   console.log(`Krikbuzz listening on ${hostname}:${port}`),
 );

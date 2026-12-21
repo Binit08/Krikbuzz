@@ -70,7 +70,12 @@ export async function getBalls(
 export async function advance(pool, interval, settle = async () => {}) {
   return transaction(pool, async (client) => {
     const row = await getMatch(client, "demo", true);
-    if (!row.running || row.clock - row.updated_at < interval) return null;
+    if (
+      !row.running ||
+      row.paused_until > row.clock ||
+      row.clock - row.updated_at < interval
+    )
+      return null;
     const seq = row.seq + 1;
     const { state, ball } = nextState(
       row.state,

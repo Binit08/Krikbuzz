@@ -20,7 +20,7 @@ export const titles = {
   wheel: "Wagon wheel",
   notifications: "Notifications",
   offline: "Offline scorecard",
-  admin: "Admin preview",
+  admin: "Admin diagnostics",
 };
 export type View = keyof typeof titles;
 export function Links({ to }: { to: View[] }) {

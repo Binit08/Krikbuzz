@@ -3,16 +3,18 @@ import { matchRoute } from "./matches.mjs";
 import { chatRoute } from "./chat.mjs";
 import { matchToolsRoute } from "./intelligence.mjs";
 import { notificationRoute } from "./notifications.mjs";
+import { adminRoute } from "./admin.mjs";
 import { authRoute } from "./auth.mjs";
 import { HttpError, json } from "./http.mjs";
 
-export function api(pool) {
+export function api(pool, runtime) {
   return async (request, response, url) => {
     try {
       if (request.method === "GET" && url.pathname === "/api/health") {
         await pool.query("SELECT 1");
         return json(response, { status: "ok" });
       }
+      if (await adminRoute(pool, request, response, url, runtime)) return;
       if (await authRoute(pool, request, response, url.pathname)) return;
       if (
         url.pathname.includes("/chat") &&

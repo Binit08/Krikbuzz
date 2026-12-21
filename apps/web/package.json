@@ -5,7 +5,8 @@
     "dev": "node --env-file-if-exists=.env server.mjs --dev",
     "build": "next build --webpack",
     "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "grant-admin": "node --env-file-if-exists=.env server/grant-admin.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.1",

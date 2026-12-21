@@ -169,56 +169,161 @@ export function Offline() {
     </section>
   );
 }
+type Metrics = {
+  instances: number;
+  clients: number;
+  replays: number;
+  latencyMs: number;
+  lastDelivery: string;
+  seq: number;
+  running: boolean;
+  intervalMs: number;
+  aiQueue: number;
+  pushQueue: number;
+  aiFailures: number;
+  aiLatencyMs: number | null;
+  aiConfigured: boolean;
+  redisConfigured: boolean;
+  redisReady: boolean;
+};
 export function Admin() {
-  const [running, set] = useState(true),
-    [confirm, show] = useState(false);
+  const { user, ready, request } = useSession();
+  const [metrics, setMetrics] = useState<Metrics>();
+  const [notice, setNotice] = useState("");
+  const [action, setAction] = useState<"pause" | "resume" | "step">();
+  const [pending, setPending] = useState(false);
+  const [revision, refresh] = useState(0);
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    let active = true;
+    async function load() {
+      try {
+        const value = await request<Metrics>("/api/admin/metrics");
+        if (active) setMetrics(value);
+      } catch {
+        if (active) setNotice("Diagnostics temporarily unavailable.");
+      }
+    }
+    void load();
+    const timer = setInterval(load, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.role, revision]);
+  async function confirm() {
+    setPending(true);
+    setNotice("");
+    try {
+      await request("/api/matches/demo/simulate", {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      });
+      setAction(undefined);
+      refresh((value) => value + 1);
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Control unavailable.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+  if (!ready || user?.role !== "admin")
+    return (
+      <section className="tile">
+        <Activity />
+        <p>{ready ? "Administrator access required." : "Checking access…"}</p>
+        <Links to={["me"]} />
+      </section>
+    );
   return (
     <>
       <section className="tile green">
         <Activity />
-        <small>Read-only sample metrics</small>
         <h2>System health</h2>
-        {[
-          "Fans|108",
-          "API nodes|2",
-          "Delivery p95|142 ms",
-          "Redis|Available",
-          "AI queue|2 jobs",
-          "Replay requests|14",
-        ].map((x) => (
-          <div className="record" key={x}>
-            <span>{x.split("|")[0]}</span>
-            <b>{x.split("|")[1]}</b>
-          </div>
-        ))}
+        {notice && <p role="alert">{notice}</p>}
+        {metrics ? (
+          [
+            ["Active clients", metrics.clients],
+            ["API instances", metrics.instances],
+            ["Replay requests", metrics.replays],
+            ["Maximum local delivery delay", metrics.latencyMs + " ms"],
+            ["Simulator interval", metrics.intervalMs + " ms"],
+            [
+              "Last delivery",
+              "#" + metrics.seq + " · " + ist(metrics.lastDelivery),
+            ],
+            ["PostgreSQL", "Available"],
+            [
+              "Redis",
+              metrics.redisConfigured
+                ? metrics.redisReady
+                  ? "Available"
+                  : "Degraded"
+                : "Unconfigured",
+            ],
+            [
+              "AI provider",
+              metrics.aiConfigured ? "Configured" : "Unconfigured",
+            ],
+            ["Commentary queue", metrics.aiQueue],
+            ["AI failures", metrics.aiFailures],
+            [
+              "Last AI latency",
+              metrics.aiLatencyMs === null ? "–" : metrics.aiLatencyMs + " ms",
+            ],
+            ["Push queue", metrics.pushQueue],
+          ].map(([label, value]) => (
+            <div className="record" key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          ))
+        ) : (
+          <p>Loading metrics…</p>
+        )}
       </section>
       <section className="tile">
         <h3>Simulator controls</h3>
         <p>
-          Access denied for live controls. This sandbox only changes the preview
-          below.
+          {metrics
+            ? metrics.running
+              ? "Running"
+              : "Paused"
+            : "Waiting for status"}
         </p>
-        <h2>{running ? "Running" : "Paused"}</h2>
-        {confirm ? (
+        <p>
+          A pause lasts at most ten seconds. The simulator resumes
+          automatically.
+        </p>
+        {action ? (
           <>
-            <p>Apply this change to the preview?</p>
-            <button onClick={() => show(false)}>Cancel</button>{" "}
-            <button
-              className="primary"
-              onClick={() => {
-                set(!running);
-                show(false);
-              }}
-            >
+            <p>Confirm {action === "step" ? "one delivery" : action}?</p>
+            <button onClick={() => setAction(undefined)} disabled={pending}>
+              Cancel
+            </button>
+            <button className="primary" onClick={confirm} disabled={pending}>
               Confirm
             </button>
           </>
         ) : (
-          <button onClick={() => show(true)}>
-            {running ? "Pause" : "Resume"} preview
-          </button>
+          <>
+            <button
+              onClick={() => setAction(metrics?.running ? "pause" : "resume")}
+              disabled={!metrics}
+            >
+              {metrics?.running ? "Pause" : "Resume"}
+            </button>
+            <button
+              onClick={() => setAction("step")}
+              disabled={!metrics?.running}
+            >
+              Deliver a ball
+            </button>
+          </>
         )}
-        <Links to={["me"]} />
       </section>
     </>
   );
