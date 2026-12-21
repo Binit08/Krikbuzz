@@ -47,15 +47,22 @@ test("what-if uses remaining legal balls and preserves the live score", () => {
 });
 
 test("provider success and timeout are distinguishable", async (t) => {
-  const original = process.env.GROQ_API_KEY;
-  process.env.GROQ_API_KEY = "test-key";
+  const original = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-key";
   t.after(() => {
-    if (original === undefined) delete process.env.GROQ_API_KEY;
-    else process.env.GROQ_API_KEY = original;
+    if (original === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = original;
   });
-  const mock = t.mock.method(globalThis, "fetch", async (_, options) => {
+  const mock = t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.ok(options.signal instanceof AbortSignal);
-    return Response.json({ choices: [{ message: { content: "1" } }] });
+    assert.match(
+      url,
+      /^https:\/\/generativelanguage.googleapis.com\/v1beta\/models\/gemini-.+:generateContent$/,
+    );
+    assert.equal(options.headers["x-goog-api-key"], "test-key");
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "1" }] } }],
+    });
   });
   assert.equal(await model("Choose", { event: "dot" }), "1");
   mock.mock.mockImplementation(async () => new Response("", { status: 429 }));

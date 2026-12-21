@@ -1,4 +1,4 @@
-import { model } from "./model.mjs";
+import { model, modelConfigured, ModelSafetyError } from "./model.mjs";
 import { requireUser } from "./auth.mjs";
 import { transaction } from "./db.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
@@ -37,7 +37,7 @@ export function passesChatFilter(text) {
 async function moderate(text) {
   if (!passesChatFilter(text))
     throw new HttpError(422, "Message blocked. Please rephrase.");
-  if (!process.env.GROQ_API_KEY) return;
+  if (!modelConfigured()) return;
   let answer;
   try {
     answer = await model(
@@ -45,7 +45,9 @@ async function moderate(text) {
       { text },
       { maxTokens: 10 },
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof ModelSafetyError)
+      throw new HttpError(422, "Message blocked. Please rephrase.");
     throw new HttpError(
       503,
       "Moderation is temporarily unavailable. Try again.",

@@ -1,6 +1,6 @@
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
-import { model } from "./model.mjs";
+import { model, modelConfigured } from "./model.mjs";
 import { fallbackCommentary, rate } from "./cricket.mjs";
 import { current, cursor, getBalls, getMatch } from "./matches.mjs";
 
@@ -14,7 +14,7 @@ export const commentarySchema = `
 `;
 
 export async function enqueueCommentary(db, ball) {
-  if (process.env.GROQ_API_KEY)
+  if (modelConfigured())
     await db.query(
       "INSERT INTO commentary_jobs(match_id, seq) VALUES ($1, $2) ON CONFLICT DO NOTHING",
       [ball.matchId, ball.seq],
@@ -22,7 +22,7 @@ export async function enqueueCommentary(db, ball) {
 }
 
 export async function processCommentary(pool, metrics) {
-  if (!process.env.GROQ_API_KEY) return;
+  if (!modelConfigured()) return;
   const {
     rows: [job],
   } = await pool.query(`
