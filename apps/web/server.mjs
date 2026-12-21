@@ -6,6 +6,11 @@ import {
   enqueueCommentary,
   processCommentary,
 } from "./server/intelligence.mjs";
+import {
+  pushSchema,
+  enqueuePush,
+  deliverPush,
+} from "./server/notifications.mjs";
 import { chatSchema } from "./server/chat.mjs";
 import { authSchema } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
@@ -20,7 +25,12 @@ const app = next({ dev, hostname, port, webpack: true });
 const pool = database(process.env.DATABASE_URL);
 await migrate(
   pool,
-  authSchema + matchSchema + predictionSchema + chatSchema + commentarySchema,
+  authSchema +
+    matchSchema +
+    predictionSchema +
+    chatSchema +
+    commentarySchema +
+    pushSchema,
 );
 await initialiseMatch(pool);
 await app.prepare();
@@ -52,6 +62,7 @@ setInterval(async () => {
       await advance(pool, interval, async (db, ball) => {
         await settlePredictions(db, ball);
         await enqueueCommentary(db, ball);
+        await enqueuePush(db, ball);
       })
     )
       stream.pump();
@@ -74,6 +85,18 @@ setInterval(async () => {
     commenting = false;
   }
 }, 500).unref();
+let pushing = false;
+setInterval(async () => {
+  if (pushing) return;
+  pushing = true;
+  try {
+    await deliverPush(pool);
+  } catch (error) {
+    console.error("Push worker unavailable", error.message);
+  } finally {
+    pushing = false;
+  }
+}, 1000).unref();
 server.listen(port, hostname, () =>
   console.log(`Krikbuzz listening on ${hostname}:${port}`),
 );

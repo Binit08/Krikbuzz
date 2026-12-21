@@ -2,6 +2,7 @@ import { predictionRoute } from "./predictions.mjs";
 import { matchRoute } from "./matches.mjs";
 import { chatRoute } from "./chat.mjs";
 import { matchToolsRoute } from "./intelligence.mjs";
+import { notificationRoute } from "./notifications.mjs";
 import { authRoute } from "./auth.mjs";
 import { HttpError, json } from "./http.mjs";
 
@@ -19,6 +20,7 @@ export function api(pool) {
       )
         return;
       if (await predictionRoute(pool, request, response, url)) return;
+      if (await notificationRoute(pool, request, response, url)) return;
       if (await matchToolsRoute(pool, request, response, url)) return;
       if (await matchRoute(pool, request, response, url)) return;
       throw new HttpError(404, "Endpoint not found.");

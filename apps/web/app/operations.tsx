@@ -1,25 +1,98 @@
 import { useState, useEffect } from "react";
 import { Bell, Activity, WifiOff } from "lucide-react";
-import { usePref, Links } from "./explore";
-import { ist, useLive } from "./live";
+import { Links } from "./explore";
+import { requestJson, useSession } from "./session";
+import { type Ball, ist, useLive } from "./live";
 import { Scorecard } from "./screens";
 export function Alerts() {
-  const [permission, set] = useState(""),
-    [active, toggle] = usePref("alerts", "off");
-  useEffect(
-    () =>
-      set("Notification" in window ? Notification.permission : "unsupported"),
-    [],
-  );
-  async function enable() {
-    if (active === "on") {
-      toggle("off");
+  const { user, gate, request } = useSession();
+  const { match, status } = useLive();
+  const [permission, setPermission] = useState("");
+  const [wickets, setWickets] = useState<Ball[]>([]);
+  const [publicKey, setPublicKey] = useState<string | null | undefined>();
+  const [active, setActive] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    const supported =
+      "Notification" in window &&
+      "PushManager" in window &&
+      "serviceWorker" in navigator;
+    setPermission(supported ? Notification.permission : "unsupported");
+    if (supported)
+      void navigator.serviceWorker
+        .getRegistration()
+        .then((registration) => registration?.pushManager.getSubscription())
+        .then((subscription) => setActive(!!subscription))
+        .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (status !== "Live") return;
+    const controller = new AbortController();
+    void requestJson<{ publicKey: string | null; wickets: Ball[] }>(
+      "/api/notifications",
+      { signal: controller.signal },
+    )
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setWickets(value.wickets);
+          setPublicKey(value.publicKey);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [status, match?.seq]);
+  async function toggle() {
+    if (!user) {
+      gate("notifications");
       return;
     }
-    if (!("Notification" in window)) return;
-    const p = await Notification.requestPermission();
-    set(p);
-    if (p === "granted") toggle("on");
+    setPending(true);
+    setNotice("");
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration?.active || !publicKey)
+        throw new Error("Push is unavailable here.");
+      const saved = await registration.pushManager.getSubscription();
+      if (active && saved) {
+        await request("/api/notifications/subscriptions", {
+          method: "DELETE",
+          body: JSON.stringify({ endpoint: saved.endpoint }),
+        });
+        await saved.unsubscribe();
+        setActive(false);
+        return;
+      }
+      const value = await Notification.requestPermission();
+      setPermission(value);
+      if (value !== "granted") return;
+      const encoded = publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const key = Uint8Array.from(atob(encoded), (character) =>
+        character.charCodeAt(0),
+      );
+      const subscription =
+        saved ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        }));
+      try {
+        await request("/api/notifications/subscriptions", {
+          method: "POST",
+          body: JSON.stringify(subscription),
+        });
+      } catch (error) {
+        if (!saved) await subscription.unsubscribe().catch(() => {});
+        throw error;
+      }
+      setActive(true);
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Push could not be updated.",
+      );
+    } finally {
+      setPending(false);
+    }
   }
   return (
     <>
@@ -27,25 +100,45 @@ export function Alerts() {
         <Bell />
         <h2>Wicket alerts</h2>
         <p>
-          Browser preference only. Live push delivery needs a connected match
-          server.
+          {permission === "unsupported"
+            ? "This browser does not support push alerts."
+            : permission === "denied"
+              ? "Notifications are blocked. Check your browser settings."
+              : publicKey === null
+                ? "Wicket push is unavailable on this server."
+                : "Get a notification when a wicket falls in the demo."}
         </p>
         <button
-          onClick={enable}
-          disabled={permission === "unsupported" || permission === "denied"}
+          onClick={toggle}
+          disabled={
+            pending ||
+            status !== "Live" ||
+            !publicKey ||
+            permission === "unsupported" ||
+            permission === "denied"
+          }
         >
-          {active === "on" ? "Disable alerts" : "Allow alerts"}
+          {pending
+            ? "Updating…"
+            : active
+              ? "Disable alerts"
+              : user
+                ? "Allow alerts"
+                : "Sign in for alerts"}
         </button>
-        <small>
-          Permission · {permission}
-          {permission === "denied" ? " · Check site settings" : ""}
-        </small>
+        {notice && <small role="alert">{notice}</small>}
       </section>
       <section className="tile">
         <h3>Match inbox</h3>
-        <small>Sample notification</small>
-        <p>11.1 · Yadav bowled by Cole. India 93/3.</p>
-        <a href="#scorecard">View wickets →</a>
+        {!wickets.length && <p>No wickets to show.</p>}
+        {wickets.map((ball) => (
+          <p key={ball.seq}>
+            <a href={"#ball-" + ball.seq}>
+              {ball.delivery} · {ball.batsman}
+            </a>{" "}
+            · {ball.wicket}
+          </p>
+        ))}
       </section>
     </>
   );

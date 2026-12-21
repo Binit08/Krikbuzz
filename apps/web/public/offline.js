@@ -1,5 +1,5 @@
 // Keep only the public, static demo and its immutable build assets.
-const version = "krikbuzz-shell-v1";
+const version = "krikbuzz-shell-v2";
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -37,5 +37,39 @@ self.addEventListener("fetch", (event) => {
     fetch(req).catch(
       async () => (await caches.match(shell ? "/" : req)) || Response.error(),
     ),
+  );
+});
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  const { title, body, url } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      data: { url },
+      tag: url,
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = event.notification.data?.url;
+  const target =
+    typeof path === "string" && /^\/#ball-\d+$/.test(path)
+      ? path
+      : "/#notifications";
+  event.waitUntil(
+    (async () => {
+      const clients = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+      const match = clients.find(
+        (client) => new URL(client.url).origin === location.origin,
+      );
+      if (match) {
+        await match.navigate(target);
+        await match.focus();
+      } else await self.clients.openWindow(target);
+    })(),
   );
 });
