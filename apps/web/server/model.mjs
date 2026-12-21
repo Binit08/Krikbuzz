@@ -5,7 +5,7 @@ export class ModelSafetyError extends Error {}
 export async function model(
   system,
   input,
-  { timeout = 3500, maxTokens = 100 } = {},
+  { timeout = 3500, maxTokens = 100, json = false } = {},
 ) {
   if (!modelConfigured()) return null;
   const name = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
@@ -26,6 +26,7 @@ export async function model(
         contents: [{ role: "user", parts: [{ text: JSON.stringify(input) }] }],
         generationConfig: {
           temperature: 0,
+          ...(json ? { responseMimeType: "application/json" } : {}),
           maxOutputTokens: Math.max(128, maxTokens),
           ...(name.startsWith("gemini-3")
             ? { thinkingConfig: { thinkingLevel: "minimal" } }

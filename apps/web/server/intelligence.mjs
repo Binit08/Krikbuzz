@@ -1,6 +1,7 @@
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
-import { model, modelConfigured } from "./model.mjs";
+import { writeCommentary } from "./editorial.mjs";
+import { modelConfigured } from "./model.mjs";
 import { fallbackCommentary, rate } from "./cricket.mjs";
 import { current, cursor, getBalls, getMatch } from "./matches.mjs";
 
@@ -38,20 +39,8 @@ export async function processCommentary(pool, metrics) {
   const at = performance.now();
   try {
     const ball = job.data;
-    const fact = fallbackCommentary(ball);
-    const alternatives = [
-      fact,
-      ball.delivery + " · " + fact,
-      fact + " " + ball.score.runs + " for " + ball.score.wickets + ".",
-    ];
-    const answer = await model(
-      "Choose the best short factual line for this ball. Each candidate is verified. Respond with only the zero-based number 0, 1, or 2.",
-      { candidates: alternatives },
-      { maxTokens: 8 },
-    );
-    if (answer === null || !/^[0-2]$/.test(answer))
-      throw new Error("Unexpected commentary choice");
-    const values = [job.match_id, job.seq, alternatives[Number(answer)]];
+    const line = await writeCommentary(ball);
+    const values = [job.match_id, job.seq, line];
     await pool.query(
       `
       WITH done AS (
