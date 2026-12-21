@@ -1,0 +1,29 @@
+import { authRoute } from "./auth.mjs";
+import { HttpError, json } from "./http.mjs";
+
+export function api(pool) {
+  return async (request, response, url) => {
+    try {
+      if (request.method === "GET" && url.pathname === "/api/health") {
+        await pool.query("SELECT 1");
+        return json(response, { status: "ok" });
+      }
+      if (await authRoute(pool, request, response, url.pathname)) return;
+      throw new HttpError(404, "Endpoint not found.");
+    } catch (error) {
+      if (!(error instanceof HttpError))
+        console.error("API request failed", error.message);
+      if (!response.headersSent)
+        json(
+          response,
+          {
+            error:
+              error instanceof HttpError
+                ? error.message
+                : "Service unavailable. Try again.",
+          },
+          error.status ?? 503,
+        );
+    }
+  };
+}

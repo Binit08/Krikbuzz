@@ -1,70 +1,104 @@
 import { useState } from "react";
 import { Trophy } from "lucide-react";
-import { Links, View, usePref, titles } from "./explore";
+import { Links, type View, titles } from "./explore";
+import { requestJson, useSession, type User } from "./session";
+
 export function Account({ view }: { view: View }) {
-  const [name, save] = usePref("name", "");
+  const { user, ready, signIn, signOut } = useSession();
   const [show, toggle] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const signup = view === "signup";
+
   if (view === "me")
     return (
       <>
         <section className="tile green">
-          <small>Fan profile · Local demo</small>
-          <h2>{name || "Guest fan"}</h2>
-          <div className="numbers">
-            <strong>
-              #3<small>Rank</small>
-            </strong>
-            <strong>
-              23<small>Points</small>
-            </strong>
-            <strong>
-              50%<small>Correct</small>
-            </strong>
-          </div>
-          {name ? (
-            <button onClick={() => save("")}>Log out</button>
+          <small>Fan profile</small>
+          <h2>{ready ? user?.name || "Guest fan" : "Loading profile…"}</h2>
+          {error && <p role="alert">{error}</p>}
+          {user ? (
+            <>
+              <p>{user.email}</p>
+              <button
+                disabled={pending}
+                onClick={async () => {
+                  setPending(true);
+                  setError("");
+                  try {
+                    await signOut();
+                  } catch (error) {
+                    setError(
+                      error instanceof Error
+                        ? error.message
+                        : "Could not log out.",
+                    );
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                Log out
+              </button>
+            </>
           ) : (
-            <Links to={["login", "signup"]} />
+            ready && <Links to={["login", "signup"]} />
           )}
         </section>
         <section className="tile">
           <h3>Your activity</h3>
           <Links
             to={[
-              "picks",
-              "achievements",
+              ...(user ? (["picks", "achievements"] as const) : []),
               "leaderboard",
               "history",
               "settings",
               "notifications",
               "offline",
-              "admin",
+              ...(user?.role === "admin" ? (["admin"] as const) : []),
             ]}
           />
         </section>
       </>
     );
+
   return (
     <>
       <form
         className="tile"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          save(
-            signup
-              ? String(form.get("name")).trim()
-              : String(form.get("email")).split("@")[0],
-          );
-          location.hash = "me";
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const data = Object.fromEntries(new FormData(event.currentTarget));
+          setPending(true);
+          setError("");
+          try {
+            signIn(
+              await requestJson<{ token: string; user: User }>(
+                "/api/auth/" + view,
+                {
+                  method: "POST",
+                  body: JSON.stringify(data),
+                },
+              ),
+            );
+          } catch (error) {
+            setError(
+              error instanceof Error ? error.message : "Could not sign in.",
+            );
+          } finally {
+            setPending(false);
+          }
         }}
       >
-        <small>Form preview · Use sample details only</small>
         {signup && (
           <label>
             Display name
-            <input name="name" pattern=".*\S.*" required maxLength={35} />
+            <input
+              name="name"
+              autoComplete="nickname"
+              required
+              maxLength={35}
+            />
           </label>
         )}
         <label>
@@ -72,18 +106,20 @@ export function Account({ view }: { view: View }) {
           <input
             name="email"
             type="email"
-            placeholder="fan@example.com"
+            autoComplete="email"
             required
+            maxLength={254}
           />
         </label>
         <label>
           Password
           <input
+            name="password"
             required
-            autoComplete="new-password"
+            autoComplete={signup ? "new-password" : "current-password"}
             type={show ? "text" : "password"}
             minLength={8}
-            placeholder="8 or more characters"
+            maxLength={128}
           />
         </label>
         <label>
@@ -94,7 +130,10 @@ export function Account({ view }: { view: View }) {
           />{" "}
           Show password
         </label>
-        <button className="primary">{titles[view]} · Demo</button>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={pending}>
+          {pending ? "Please wait…" : titles[view]}
+        </button>
         <a href={signup ? "#login" : "#signup"}>
           {signup ? "Already registered? Log in" : "New fan? Create an account"}
         </a>
@@ -103,8 +142,7 @@ export function Account({ view }: { view: View }) {
         <Trophy size={44} />
         <h2>Follow every over</h2>
         <p>
-          Only your display name is saved on this device. This preview does not
-          verify credentials or create a server account.
+          Sign in to make predictions, chat with fans, and ask about the match.
         </p>
         <a href="#live">Continue as guest →</a>
       </section>

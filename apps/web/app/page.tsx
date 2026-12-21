@@ -1,4 +1,5 @@
 "use client";
+import { SessionProvider } from "./session";
 import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
 import { Home, Scorecard, Fans, type FanMessage } from "./screens";
@@ -221,7 +222,15 @@ function Conversation({
   );
 }
 
-export default function Match() {
+export default function Page() {
+  return (
+    <SessionProvider>
+      <Match />
+    </SessionProvider>
+  );
+}
+
+function Match() {
   const [pick, setPick] = useState("");
   const [locked, lock] = useState(false);
   const [tab, setTab] = useState(0);
