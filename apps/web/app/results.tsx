@@ -187,14 +187,17 @@ export function Results({ view }: { view: View }) {
           result?.innings.map((inn, index) => (
             <p key={inn.batting.code}>
               {inn.batting.name} · {inn.runs}/{inn.wickets} (
-              {oversText(inn.legal)})
+              {oversText(inn.legal)}){" "}
+              <a href={"#summary-" + result.cycle + "-" + (index + 1)}>
+                Innings {index + 1} recap →
+              </a>
             </p>
           ))}
         <Links to={view === "history" ? ["results"] : ["history"]} />
         <a href="#live">Watch live →</a>
       </section>
       {view === "results" && result && (
-        <section className="tile">
+        <section className="tile resultScorecard">
           <Scorecard key={result.cycle} stats={false} saved={result} />
         </section>
       )}

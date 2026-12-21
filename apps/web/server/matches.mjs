@@ -113,6 +113,17 @@ export async function matchRoute(pool, request, response, url) {
     json(response, { matches: rows.map(current) });
     return true;
   }
+  const delivery = url.pathname.match(
+    /^\/api\/matches\/([^/]+)\/balls\/(\d+)$/,
+  );
+  if (delivery) {
+    const [, id, value] = delivery;
+    const seq = cursor(value);
+    const [ball] = await getBalls(pool, id, seq - 1, 1, seq);
+    if (!ball) throw new HttpError(404, "Delivery not found.");
+    json(response, { ball });
+    return true;
+  }
   const match = url.pathname.match(
     /^\/api\/matches\/([^/]+)(?:\/(balls|scorecard|commentary|results))?$/,
   );

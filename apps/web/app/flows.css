@@ -17,6 +17,10 @@
   gap: 32px;
   align-items: start;
 }
+.resultScorecard {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
 .tile {
   background: #fff;
   border: 2px solid var(--ink);

@@ -1,7 +1,7 @@
 "use client";
-import { LiveProvider, useLive, ballMark, oversText } from "./live";
+import { type Ball, LiveProvider, useLive, ballMark, oversText } from "./live";
 import { usePicks, type Pick } from "./rankings";
-import { SessionProvider, useSession } from "./session";
+import { requestJson, SessionProvider, useSession } from "./session";
 import { useRadioPlayback } from "./radio-playback";
 import { Ask } from "./assistant";
 import { Flow } from "./flows";
@@ -257,6 +257,13 @@ export default function Page() {
 
 function Match() {
   const { match, balls, status, missed } = useLive();
+  const [selectedBall, setSelectedBall] = useState<number | null>(null);
+  const [archive, setArchive] = useState<{ seq: number; ball?: Ball }>();
+  const scrolledBall = useRef<number | null>(null);
+  const visibleBall = balls.find((ball) => ball.seq === selectedBall);
+  const archivalBall = archive?.seq === selectedBall ? archive.ball : undefined;
+  const feed = archivalBall && !visibleBall ? [...balls, archivalBall] : balls;
+
   const inn = match?.innings.at(-1);
   const players = inn ? [inn.bat[inn.striker], inn.bat[inn.partner]] : [];
   const overNumber = inn ? Math.floor(inn.legal / 6) + 1 : 1;
@@ -284,6 +291,9 @@ function Match() {
     function sync() {
       modal.current?.close();
       const key = location.hash.slice(1);
+      const evidence = /^ball-(\d+)$/.exec(key);
+      scrolledBall.current = null;
+      setSelectedBall(evidence ? Number(evidence[1]) : null);
       select(
         /^result-\d+$/.test(key)
           ? "results"
@@ -307,10 +317,27 @@ function Match() {
     };
   }, []);
   useEffect(() => {
-    const target = location.hash.slice(1);
-    if (/^ball-\d+$/.test(target))
-      document.getElementById(target)?.scrollIntoView({ block: "center" });
-  }, [balls, tab, view]);
+    if (!selectedBall || visibleBall || status !== "Live") return;
+    const controller = new AbortController();
+    void requestJson<{ ball: Ball }>(
+      "/api/matches/demo/balls/" + selectedBall,
+      { signal: controller.signal },
+    )
+      .then(({ ball }) => {
+        if (!controller.signal.aborted) setArchive({ seq: selectedBall, ball });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setArchive({ seq: selectedBall });
+      });
+    return () => controller.abort();
+  }, [selectedBall, !!visibleBall, status]);
+  useEffect(() => {
+    if (!selectedBall || scrolledBall.current === selectedBall) return;
+    const evidence = document.getElementById("ball-" + selectedBall);
+    if (!evidence) return;
+    evidence.scrollIntoView({ block: "center" });
+    scrolledBall.current = selectedBall;
+  }, [selectedBall, visibleBall, archivalBall]);
   function open(name: string) {
     if (sections.includes(name) || Object.hasOwn(titles, name.toLowerCase())) {
       modal.current?.close();
@@ -491,7 +518,13 @@ function Match() {
                     <h2>Live feed</h2>
                     <button onClick={() => open("Live")}>Go live</button>
                   </div>
-                  {balls
+                  {selectedBall &&
+                    !visibleBall &&
+                    archive?.seq === selectedBall &&
+                    !archivalBall && (
+                      <p role="status">This delivery is unavailable.</p>
+                    )}
+                  {feed
                     .slice()
                     .reverse()
                     .map((ball) => (
