@@ -12,9 +12,9 @@
 
 **How does a fan catch up?** The client sends its last sequence. Each listener fetches later rows in order from PostgreSQL, sends them in batches and then publishes a snapshot. A Redis message wakes listeners. A dropped message is recoverable through database notifications and reconciliation. Rewind covers the missed range.
 
-**How do answers stay grounded?** Show a player score, then ask about the last five complete overs and open both delivery links. Ask for “Yadav's score” to show disambiguation. The server computes the figures. Gemini writes and reviews commentary separately. Cached outcome text is labelled. Unsupported questions get a refusal.
+**How do answers stay grounded?** Show a player score, then ask about the last five complete overs and open both delivery links. Ask for “Yadav's score” to show disambiguation. Try “Whose bat has produced the most runs so far?” Gemini can map unfamiliar wording to a supported calculation. The server computes the figures. Gemini writes and reviews commentary separately. Cached outcome text is labelled. Unsupported questions get a refusal.
 
-**What breaks first at 100,000 fans?** This has not been measured. Likely pressure points are repeated snapshot serialization, outbound bandwidth, slow socket buffers and chat history reloads. Measure event-loop delay, per-client bytes, database waits and p99 latency before scaling. Reuse serialized messages, send smaller deltas, coalesce chat refreshes and shard fan-out by match as demand grows.
+**What breaks first at 100,000 fans?** This has not been measured. Likely pressure points are outbound bandwidth, concurrent replay reads, slow socket buffers and chat history reloads. Measure event-loop delay, per-client bytes, database waits and p99 latency before scaling. The hub already shares serialized frames. Send smaller deltas, coalesce chat refreshes and shard fan-out by match as demand grows.
 
 ## Draft submission copy
 
@@ -25,6 +25,6 @@ Gemini adds verified commentary, three-highlight recaps, moderation and multilin
 ## Before submission
 
 - Verify the public repository, commit history, secret exclusions, deployed HTTPS link and live WebSocket measurements. Leave private keys and admin credentials out of public instructions.
-- Confirm provider quotas, database storage, billing dates and uptime for the required evaluation period. An uninterrupted public test is still outstanding.
+- Confirm provider quotas, database storage, billing dates and uptime for the required evaluation period. Check both the simultaneous connection burst and the retry-enabled results in TEST_REPORT.md.
 - Verify real push delivery and microphone behaviour on a physical phone. Recheck guest and signup flows in an incognito window.
 - Review the competition form and authorship declaration personally before submitting.

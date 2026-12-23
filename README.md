@@ -29,9 +29,10 @@ Keep server keys in the ignored `apps/web/.env` file. The example enables a low-
 | `GEMINI_COMMENTARY_DAILY_LIMIT` | 300 | Cached phrasing remains available. New outcomes use score-based lines |
 | `GEMINI_SUMMARY_DAILY_LIMIT` | 20 | Scorecard highlights remain available |
 | `GEMINI_RADIO_DAILY_LIMIT` | 60 | Existing clips and browser speech remain available |
+| `GEMINI_ASK_DAILY_LIMIT` | 100 | Direct scorecard questions continue to work. Unrecognized wording receives a refusal |
 | `GEMINI_CHAT_DAILY_LIMIT` | 200 | New messages receive HTTP 503 until moderation is available |
 
-The limits apply per database across replicas and reset at UTC midnight. An attempt includes failures. Writing and checking a line or recap can make two requests. These limits do not cap charges in dollars. The local example enables `GEMINI_REUSE_OUTCOMES=1`. Gemini writes a context-free sentence for an outcome, and a second call checks it against that outcome. On a match, the app reuses the sentence with current names and totals. The feed labels reused phrasing. For original generation on each watched delivery, set `GEMINI_REUSE_OUTCOMES=0`. At 2.8 seconds per ball, 300 attempts in that mode last about 14 minutes without retries. An omitted limit is unlimited, zero disables new attempts. Set `GEMINI_VIEWERS_ONLY=0` for unattended commentary. Keep the same configuration on all replicas.
+The limits apply per database across replicas and reset at UTC midnight. An attempt includes failures. Writing and checking a line or recap can make two requests. These limits do not cap charges in dollars. The local example enables `GEMINI_REUSE_OUTCOMES=1`. Gemini writes a context-free sentence for an outcome, and a second call checks it against that outcome. On a match, the app reuses the sentence with current names and totals. The feed labels reused phrasing. For original generation on each watched delivery, set `GEMINI_REUSE_OUTCOMES=0`. At 2.8 seconds per ball, 300 attempts in that mode last about 14 minutes without retries. An omitted limit disables new attempts in production and is unlimited in development. Zero disables new attempts. Set `GEMINI_VIEWERS_ONLY=0` for unattended commentary. Keep the same configuration on all replicas.
 
 To enable push, use a matching VAPID key pair and a contact URI such as `mailto:your-address@example.com` for `VAPID_SUBJECT`. Keep the private key stable across deployments. Changing it requires a new subscription.
 
@@ -64,10 +65,18 @@ See [TEST_REPORT.md](TEST_REPORT.md) for local results and [ARCHITECTURE.md](ARC
 
 ## AI usage
 
-The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
+The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. With a Gemini key and an explicit positive `GEMINI_ASK_DAILY_LIMIT`, unfamiliar questions can be sent to Gemini with the playing XIs for classification. The server accepts only a known calculation or an unambiguous player from the question. Model-written answers and statistics are discarded. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
 
 The [CI workflow](.github/workflows/checks.yml) runs the backend suite, production build, live delivery check and Chrome tests on push and pull request. It needs no external AI keys. See [the walkthrough](WALKTHROUGH.md) for demo preparation.
 
 ## Local realtime verification
 
-Start the production build with `HOST=127.0.0.1 PORT=3103 GEMINI_API_KEY='' npm start` after building. In a second terminal under `apps/web`, run `node check-live.mjs`. This check keeps 50 viewers connected for five simulator deliveries and reconnects a separate viewer after three deliveries. It uses the local server clock and does not measure internet latency. Keep Redis and PostgreSQL running during the check.
+Start the production build with `HOST=127.0.0.1 PORT=3103 GEMINI_API_KEY='' npm start` after building. In a second terminal under `apps/web`, run `node check-live.mjs`. This check keeps 50 viewers connected for five simulator deliveries and then disconnects one viewer for three deliveries to check replay and live resumption. Keep Redis and PostgreSQL running during the check.
+
+For the public check run `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app node check-live.mjs` from `apps/web`. The default opens 50 sockets together without a WebSocket retry. Use `TEST_RETRY_HANDSHAKE=1` to exercise the app’s retry timing on unopened sockets, up to three retries per viewer during test setup. It never replaces a connected viewer during the five-ball measurement. Set `TEST_IP_FAMILY=4` to isolate IPv4 WebSocket connections. Set `TEST_CONNECT_INTERVAL_MS=100` to diagnose staggered connections separately. Timings compare the stored ball timestamp with the receiving machine’s clock and include any clock skew. Any missing, out-of-order or late delivery fails the check.
+
+## Mobile checks
+
+Open the site online first and wait for Live. On iOS, use Safari’s Share menu to add the app to the Home Screen, then launch from the icon. On Android, use the browser’s Install option. Reload in airplane mode to check the saved scorecard, then reconnect and check Rewind. For Voice, tap Speak, grant microphone access, review the transcript, submit and choose Read aloud. For alerts, sign in, allow notifications, background the app and open a wicket notification to verify the ball link.
+
+Run `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app node check-pwa.mjs` in `apps/web` to check recovery from a stalled connection, the install manifest, service worker notification and offline scorecard in a temporary Chrome profile. Chrome injects the test event locally. Carrier connectivity, remote push transport and microphone hardware need separate checks.
