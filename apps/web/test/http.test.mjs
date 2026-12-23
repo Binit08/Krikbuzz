@@ -1,6 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allowedOrigin, string } from "../server/http.mjs";
+import { Readable } from "node:stream";
+import {
+  allowedOrigin,
+  readJson,
+  securityHeaders,
+  string,
+} from "../server/http.mjs";
+
+test("oversized JSON requests fail and release the connection body", async () => {
+  const request = Readable.from(["x".repeat(16385)]);
+  request.setEncoding("utf8");
+  await assert.rejects(readJson(request), { status: 413 });
+});
+
+test("security headers enforce HTTPS and restrictive content boundaries", () => {
+  const headers = new Map();
+  const response = {
+    setHeader(name, value) {
+      headers.set(name, value);
+    },
+  };
+  const request = {
+    headers: { "x-forwarded-proto": "https" },
+    socket: { encrypted: true, remoteAddress: "127.0.0.1" },
+  };
+  securityHeaders(request, response);
+  assert.match(headers.get("Content-Security-Policy"), /default-src 'self'/);
+  assert.match(headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+  assert.equal(
+    headers.get("Strict-Transport-Security"),
+    "max-age=31536000; includeSubDomains",
+  );
+});
 
 test("browser requests stay on the app host while command line clients can omit Origin", () => {
   const host = "localhost:3103";

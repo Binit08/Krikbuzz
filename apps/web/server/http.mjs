@@ -20,7 +20,10 @@ export async function readJson(request) {
   request.setEncoding("utf8");
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += Buffer.byteLength(chunk);
-    if (size > 16384) throw new HttpError(413, "Request is too large.");
+    if (size > 16384) {
+      request.resume();
+      throw new HttpError(413, "Request is too large.");
+    }
     input += chunk;
   }
   try {
@@ -66,7 +69,7 @@ export function allowedOrigin(headers) {
   }
 }
 
-export function securityHeaders(response) {
+export function securityHeaders(request, response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("X-Frame-Options", "DENY");
   response.setHeader("Referrer-Policy", "same-origin");
@@ -76,6 +79,21 @@ export function securityHeaders(response) {
   );
   response.setHeader(
     "Content-Security-Policy",
-    "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   );
+  const trustedProxyIPs = process.env.TRUSTED_PROXY_IPS
+    ?.split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const proxyTrusted =
+    process.env.TRUST_PROXY === "1" &&
+    (!trustedProxyIPs?.length ||
+      trustedProxyIPs.includes(request.socket?.remoteAddress));
+  const forwardedHttps =
+    proxyTrusted && request.headers["x-forwarded-proto"] === "https";
+  if (request.socket.encrypted || forwardedHttps)
+    response.setHeader(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains",
+    );
 }

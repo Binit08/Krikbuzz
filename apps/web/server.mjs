@@ -56,7 +56,7 @@ const handle = app.getRequestHandler();
 const interval = 2800;
 const dispatch = api(pool, { deliver, interval });
 const server = createServer((request, response) => {
-  securityHeaders(response);
+  securityHeaders(request, response);
   let url;
   try {
     url = new URL(request.url, "http://localhost");
