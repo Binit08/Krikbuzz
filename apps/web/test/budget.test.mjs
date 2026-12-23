@@ -87,6 +87,50 @@ test(
         .finished,
       true,
     );
+    process.env.GEMINI_REUSE_OUTCOMES = "1";
+    process.env.GEMINI_COMMENTARY_DAILY_LIMIT = "4";
+    const first = (await pool.query("SELECT data FROM balls WHERE seq=1"))
+      .rows[0].data;
+    let calls = 0;
+    mock.mock.mockImplementation(async () =>
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify(
+                    calls++
+                      ? { approved: true }
+                      : { lines: ["A delivery is recorded."] },
+                  ),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    for (let seq = 3; seq <= 4; seq++) {
+      const ball = {
+        ...first,
+        seq,
+        batsman: "Batter " + seq,
+        score: { ...first.score, runs: seq },
+      };
+      await pool.query("INSERT INTO balls VALUES('demo',$1,$2)", [seq, ball]);
+      await enqueueCommentary(pool, ball);
+      await processCommentary(pool, { aiFailures: 0 });
+      const saved = (
+        await pool.query("SELECT data FROM balls WHERE seq=$1", [seq])
+      ).rows[0].data;
+      assert.equal(saved.reusedPhrase, seq === 4);
+      assert.ok(saved.commentary.includes("Batter " + seq + "."));
+      assert.ok(
+        saved.commentary.endsWith(seq + "/" + ball.score.wickets + "."),
+      );
+    }
+    assert.equal(calls, 2);
     let delay;
     assert.equal(
       await advance(pool, 2800, undefined, (ms) => (delay = ms)),

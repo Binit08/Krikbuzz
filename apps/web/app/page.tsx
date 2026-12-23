@@ -550,7 +550,9 @@ function Match() {
                           <p>{ball.commentary}</p>
                           <small>
                             {ball.commentarySource === "ai"
-                              ? "AI commentary"
+                              ? ball.reusedPhrase
+                                ? "AI commentary · reused phrasing"
+                                : "AI commentary"
                               : "Score commentary"}
                           </small>
                         </div>

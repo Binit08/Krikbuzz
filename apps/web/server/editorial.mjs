@@ -62,3 +62,31 @@ export function writeHighlights(facts, generate = model) {
     generate,
   );
 }
+
+// Reusable lines have no player names, sequence numbers or innings totals.
+// Attach the actual names and running score only after looking up an exact event.
+export function outcomeFacts(ball) {
+  return {
+    batterRuns: ball.batRuns,
+    deliveryRuns: ball.runs,
+    extraType: ball.extra ?? null,
+    extraRuns: ball.extraRuns ?? 0,
+    dismissal: ball.wicket ?? null,
+    freeHit: Boolean(ball.freeHit),
+  };
+}
+
+export async function writeOutcome(ball, generate = model) {
+  const [line] = await rewrite(
+    [outcomeFacts(ball)],
+    "Write one short, standalone English cricket sentence about this delivery's outcome. No names, pronouns, team, location, score, over, time, or context from other deliveries. Distinguish extras from runs off the bat. Use only digits for run counts.",
+    generate,
+  );
+  if (
+    /\b(?:innings|target|chase|over|milestone|scoreboard|previous|consecutive|again|yesterday|tomorrow)\b/i.test(
+      line,
+    )
+  )
+    throw new Error("Unexpected match context");
+  return line;
+}

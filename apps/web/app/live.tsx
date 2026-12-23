@@ -22,6 +22,7 @@ export type Ball = {
   batsman: string;
   bowler: string;
   commentary: string;
+  reusedPhrase?: boolean;
   commentarySource?: "score" | "ai";
   at: string;
 };

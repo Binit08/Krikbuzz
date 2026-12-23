@@ -3,12 +3,15 @@ import { dailyLimit, reserveAttempt } from "./budget.mjs";
 import { getSummary } from "./summaries.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
-import { writeCommentary } from "./editorial.mjs";
+import { writeCommentary, writeOutcome, outcomeFacts } from "./editorial.mjs";
 import { modelConfigured } from "./model.mjs";
 import { fallbackCommentary, rate } from "./cricket.mjs";
 import { current, cursor, getBalls, getMatch } from "./matches.mjs";
 
 export const commentarySchema = `
+  CREATE TABLE IF NOT EXISTS commentary_phrases (
+    outcome jsonb PRIMARY KEY, phrase text NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS commentary_jobs (
     match_id text NOT NULL, seq integer NOT NULL, attempts integer NOT NULL DEFAULT 0,
     due_at timestamptz NOT NULL DEFAULT now(), finished boolean NOT NULL DEFAULT false,
@@ -21,7 +24,8 @@ export async function enqueueCommentary(db, ball) {
   if (!modelConfigured()) return;
   const limit = dailyLimit("commentary");
   if (limit === 0) return;
-  const limited = Number.isFinite(limit);
+  const limited =
+    Number.isFinite(limit) && process.env.GEMINI_REUSE_OUTCOMES !== "1";
   await db.query(
     `INSERT INTO commentary_jobs(match_id,seq)
     SELECT $1,$2 ${limited ? "WHERE NOT EXISTS (SELECT 1 FROM gemini_usage WHERE feature='commentary' AND day=(now() AT TIME ZONE 'UTC')::date AND attempts >= $3)" : ""}
@@ -46,23 +50,55 @@ export async function processCommentary(pool, metrics) {
   if (!job) return;
   const at = performance.now();
   try {
-    if (!(await reserveAttempt(pool, "commentary"))) {
-      await pool.query(
-        "UPDATE commentary_jobs SET finished=true WHERE match_id=$1 AND seq=$2",
-        [job.match_id, job.seq],
-      );
-      return;
-    }
     const ball = job.data;
-    const line = await writeCommentary(ball);
-    const values = [job.match_id, job.seq, line];
+    const reusable = process.env.GEMINI_REUSE_OUTCOMES === "1";
+    const outcome = reusable ? outcomeFacts(ball) : null;
+    let line;
+    if (reusable) {
+      const {
+        rows: [cached],
+      } = await pool.query(
+        "SELECT phrase FROM commentary_phrases WHERE outcome=$1",
+        [outcome],
+      );
+      line = cached?.phrase;
+    }
+    const reused = Boolean(line);
+    if (!line) {
+      if (!(await reserveAttempt(pool, "commentary"))) {
+        await pool.query(
+          "UPDATE commentary_jobs SET finished=true WHERE match_id=$1 AND seq=$2",
+          [job.match_id, job.seq],
+        );
+        return;
+      }
+      line = reusable ? await writeOutcome(ball) : await writeCommentary(ball);
+      if (reusable)
+        await pool.query(
+          "INSERT INTO commentary_phrases VALUES ($1,$2) ON CONFLICT DO NOTHING",
+          [outcome, line],
+        );
+    }
+    if (reusable)
+      line =
+        ball.bowler +
+        " to " +
+        ball.batsman +
+        ". " +
+        line +
+        " " +
+        ball.score.runs +
+        "/" +
+        ball.score.wickets +
+        ".";
+    const values = [job.match_id, job.seq, line, reused];
     await pool.query(
       `
       WITH done AS (
         UPDATE commentary_jobs SET finished=true WHERE match_id=$1 AND seq=$2 AND NOT finished
         RETURNING match_id, seq
       ), saved AS (
-        UPDATE balls b SET data=b.data || jsonb_build_object('commentary', $3::text, 'commentarySource', 'ai')
+        UPDATE balls b SET data=b.data || jsonb_build_object('commentary', $3::text, 'commentarySource', 'ai','reusedPhrase',$4::boolean)
         FROM done WHERE b.match_id=done.match_id AND b.seq=done.seq RETURNING b.seq
       )
       SELECT pg_notify('krikbuzz_commentary', seq::text) FROM saved
