@@ -29,7 +29,7 @@ export function Home({ watch }: { watch: () => void }) {
   return (
     <main tabIndex={-1} className="discovery">
       <p>
-        <b>Hello, cricket fan!</b> · Demo series
+        <b>Hello, cricket fan!</b> · International T20 Series
       </p>
       <h2>Live cricket</h2>
       <section className="hero panel">
@@ -57,7 +57,6 @@ export function Home({ watch }: { watch: () => void }) {
           Watch live <ArrowUpRight />
         </button>
       </section>
-      <Links to={["judge-login"]} />
       <Links to={["history", "leaderboard", "radio", "rewind"]} />
       <div className="homeSections">
         <section>
@@ -85,7 +84,7 @@ export function Home({ watch }: { watch: () => void }) {
                 <p>
                   <Trophy size={18} /> {result.result}
                 </p>
-                <Links to={["results"]} />
+                <Links to={["results"]} labels={{ results: "View scorecard" }} />
               </>
             ) : (
               <p>No completed matches yet.</p>

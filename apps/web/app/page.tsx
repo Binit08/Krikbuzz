@@ -31,8 +31,8 @@ const menu = {
   Live: Tv,
   Ask: MessageSquare,
   Fans: Users,
-  Me: User,
-  "Admin login": Shield,
+  Profile: User,
+  "Admin Portal": Shield,
 };
 const tabs = ["Live Match", "Scorecard", "Player Stats", "Predictions"];
 function Score() {
@@ -386,10 +386,10 @@ function Match() {
                 name ===
                 (view
                   ? view === "judge-login"
-                    ? "Admin login"
+                    ? "Admin Portal"
                     : view === "ask" || view === "voice"
                       ? "Ask"
-                      : "Me"
+                      : "Profile"
                   : tab === 4
                     ? "Home"
                     : tab === 3
@@ -398,9 +398,9 @@ function Match() {
                   ? "page"
                   : undefined
               }
-              aria-label={name === "Admin login" ? "Judge/Admin login" : name}
+              aria-label={name}
               onClick={() =>
-                open(name === "Admin login" ? "judge-login" : name)
+                open(name === "Admin Portal" ? "judge-login" : name)
               }
             >
               <Icon size={20} />

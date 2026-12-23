@@ -3,7 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 export const titles = {
   me: "My profile",
   login: "Log in",
-  "judge-login": "Judge/Admin login",
+  "judge-login": "Admin Portal",
   signup: "Create account",
   settings: "Settings",
   achievements: "Achievements",
@@ -24,12 +24,18 @@ export const titles = {
   admin: "Admin diagnostics",
 };
 export type View = keyof typeof titles;
-export function Links({ to }: { to: View[] }) {
+export function Links({
+  to,
+  labels,
+}: {
+  to: View[];
+  labels?: Partial<Record<View, string>>;
+}) {
   return (
     <div className="journeys">
       {to.map((key) => (
         <a key={key} href={"#" + key}>
-          {titles[key]} <ArrowUpRight size={16} />
+          {labels?.[key] ?? titles[key]} <ArrowUpRight size={16} />
         </a>
       ))}
     </div>
