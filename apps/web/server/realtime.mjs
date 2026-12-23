@@ -40,19 +40,43 @@ export function realtime(server, pool, fallbackUpgrade) {
           );
           if (!batch.length) return;
           const row = await getMatch(pool);
+          // Validate new cursors against the same read for the entire connecting batch.
+          for (const client of batch) {
+            if (client.seq > row.seq)
+              client.socket.close(1008, "Cursor ahead of match");
+            else if (
+              !client.ready &&
+              !client.replaying &&
+              client.seq > 0 &&
+              client.seq < row.seq
+            ) {
+              client.replaying = true;
+              metrics.replays++;
+            }
+          }
           // A large historical replay must not hold current viewers behind it.
           const live = batch.filter((client) => client.seq >= row.seq - 250);
           const replay = batch.filter((client) => client.seq < row.seq - 250);
+          // Encode each snapshot once per pump, including when a replay catches up.
+          let snapshot;
           for (const group of [live, replay]) {
             if (!group.length) continue;
-            const oldest = Math.min(...group.map(({ seq }) => seq));
+            const oldest = group.reduce(
+              (min, client) => Math.min(min, client.seq),
+              row.seq,
+            );
             const balls =
               oldest < row.seq
                 ? await getBalls(pool, "demo", oldest, 250, row.seq)
                 : [];
+            const frames = balls.map((ball) => ({
+              seq: ball.seq,
+              at: Date.parse(ball.at),
+              data: JSON.stringify(ball),
+            }));
             for (const client of group) {
               if (client.socket.readyState !== WebSocket.OPEN) continue;
-              for (const ball of balls) {
+              for (const ball of frames) {
                 if (ball.seq <= client.seq) continue;
                 if (client.socket.bufferedAmount > 1_000_000) {
                   client.socket.close(1013);
@@ -62,14 +86,11 @@ export function realtime(server, pool, fallbackUpgrade) {
                   client.socket.close(1011, "Replay gap");
                   break;
                 }
-                client.socket.send(JSON.stringify(ball));
+                client.socket.send(ball.data);
                 client.seq = ball.seq;
                 metrics.deliveries++;
                 if (client.ready) {
-                  metrics.lastLatencyMs = Math.max(
-                    0,
-                    Date.now() - Date.parse(ball.at),
-                  );
+                  metrics.lastLatencyMs = Math.max(0, Date.now() - ball.at);
                   metrics.maxLatencyMs = Math.max(
                     metrics.maxLatencyMs,
                     metrics.lastLatencyMs,
@@ -80,9 +101,11 @@ export function realtime(server, pool, fallbackUpgrade) {
                 client.seq >= row.seq &&
                 (!client.ready || client.snapshotSeq !== row.seq)
               ) {
-                client.socket.send(
-                  JSON.stringify({ type: "score_update", match: current(row) }),
-                );
+                snapshot ??= JSON.stringify({
+                  type: "score_update",
+                  match: current(row),
+                });
+                client.socket.send(snapshot);
                 client.snapshotSeq = row.seq;
                 client.ready = true;
               } else if (
@@ -165,23 +188,13 @@ export function realtime(server, pool, fallbackUpgrade) {
     }
     sockets.handleUpgrade(request, socket, head, (ws) => {
       ws.on("error", () => ws.terminate());
-      void getMatch(pool)
-        .then((row) => {
-          if (ws.readyState !== WebSocket.OPEN) return;
-          if (since > row.seq) {
-            ws.close(1008, "Cursor ahead of match");
-            return;
-          }
-          const client = { socket: ws, seq: since, ready: false, alive: true };
-          if (since > 0 && row.seq > since) metrics.replays++;
-          clients.add(client);
-          ws.on("pong", () => {
-            client.alive = true;
-          });
-          ws.once("close", () => clients.delete(client));
-          pump();
-        })
-        .catch(() => ws.close(1011));
+      const client = { socket: ws, seq: since, ready: false, alive: true };
+      clients.add(client);
+      ws.on("pong", () => {
+        client.alive = true;
+      });
+      ws.once("close", () => clients.delete(client));
+      pump();
     });
   });
   void listen();

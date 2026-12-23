@@ -152,7 +152,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       }).toString();
       const ws = new WebSocket(url);
       socket = ws;
-      watchdog = setTimeout(() => ws.close(), 12000);
+      // Retry stalled handshakes quickly. A connected socket gets longer to replay.
+      watchdog = setTimeout(() => ws.close(), 4000);
+      ws.onopen = () => {
+        if (!active || socket !== ws) return;
+        clearTimeout(watchdog);
+        watchdog = setTimeout(() => ws.close(), 12000);
+      };
       ws.onmessage = ({ data }) => {
         if (!active || socket !== ws) return;
         const event = JSON.parse(data);
@@ -193,7 +199,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         if (synced && !recovering) missedSince = last;
         recovering ||= synced;
         setStatus(navigator.onLine ? "Reconnecting" : "Offline");
-        timer = setTimeout(connect, delay);
+        timer = setTimeout(connect, delay + Math.random() * 500);
         delay = Math.min(5000, 2 * delay);
       };
     }
