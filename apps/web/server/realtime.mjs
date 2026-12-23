@@ -69,10 +69,15 @@ export function realtime(server, pool, fallbackUpgrade) {
               oldest < row.seq
                 ? await getBalls(pool, "demo", oldest, 250, row.seq)
                 : [];
+            // One timestamp per batch, immediately before encoding and queuing.
+            // Keep it off the durable ball and measure fan-out separately.
+            const dispatchAtMs = Date.now();
+            const dispatchStart = performance.now();
+            let liveRecipients = 0;
             const frames = balls.map((ball) => ({
               seq: ball.seq,
               at: Date.parse(ball.at),
-              data: JSON.stringify(ball),
+              data: JSON.stringify({ ...ball, dispatchAtMs }),
             }));
             for (const client of group) {
               if (client.socket.readyState !== WebSocket.OPEN) continue;
@@ -90,6 +95,7 @@ export function realtime(server, pool, fallbackUpgrade) {
                 client.seq = ball.seq;
                 metrics.deliveries++;
                 if (client.ready) {
+                  if (ball.seq === row.seq) liveRecipients++;
                   metrics.lastLatencyMs = Math.max(0, Date.now() - ball.at);
                   metrics.maxLatencyMs = Math.max(
                     metrics.maxLatencyMs,
@@ -98,6 +104,16 @@ export function realtime(server, pool, fallbackUpgrade) {
                 }
               }
             }
+            if (liveRecipients)
+              console.log(
+                JSON.stringify({
+                  event: "ball_broadcast",
+                  seq: row.seq,
+                  dispatchAtMs,
+                  liveRecipients,
+                  queueMs: performance.now() - dispatchStart,
+                }),
+              );
             // Queue every small delivery before the larger scorecards. Give
             // live sockets time to flush, preserving per-viewer frame order.
             if (group === live && frames.length && group.length > 1)

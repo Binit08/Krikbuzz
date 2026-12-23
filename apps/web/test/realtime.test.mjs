@@ -6,7 +6,12 @@ import { createServer } from "node:http";
 import { performance } from "node:perf_hooks";
 import { WebSocket } from "ws";
 import { database, migrate } from "../server/db.mjs";
-import { advance, initialiseMatch, matchSchema } from "../server/matches.mjs";
+import {
+  advance,
+  initialiseMatch,
+  matchSchema,
+  getBalls,
+} from "../server/matches.mjs";
 import { redisBus } from "../server/redis.mjs";
 import { realtime } from "../server/realtime.mjs";
 
@@ -59,7 +64,11 @@ test(
         ws.on("message", (input) => {
           const event = JSON.parse(input);
           if (event.type === "ball")
-            received.push({ seq: event.seq, at: performance.now() });
+            received.push({
+              seq: event.seq,
+              at: performance.now(),
+              dispatch: event.dispatchAtMs,
+            });
           if (event.type === "score_update") resolve({ received, ws });
         });
       });
@@ -70,7 +79,10 @@ test(
     const latencies = [];
     for (let seq = 1; seq <= 5; seq++) {
       const at = performance.now();
-      await advance(pool, 0);
+      const timing = {};
+      await advance(pool, 0, undefined, undefined, timing);
+      assert.ok(Number.isFinite(timing.commitMs) && timing.commitMs >= 0);
+      assert.ok(Number.isSafeInteger(timing.committedAtMs));
       if (seq <= 3) void servers[0].bus.publication(seq);
       if (seq === 3) await Promise.all(servers.map(({ bus }) => bus.close()));
       await Promise.all(
@@ -93,9 +105,15 @@ test(
           received.map((ball) => ball.seq),
           Array.from({ length: seq }, (_, index) => index + 1),
         );
+        assert.ok(Number.isSafeInteger(received.at(-1).dispatch));
         latencies.push(received.at(-1).at - at);
       }
     }
+    assert.ok(
+      (await getBalls(pool, "demo", 0)).every(
+        (ball) => !("dispatchAtMs" in ball),
+      ),
+    );
     const replay = await connect(1, 2);
     assert.deepEqual(
       replay.received.map((ball) => ball.seq),

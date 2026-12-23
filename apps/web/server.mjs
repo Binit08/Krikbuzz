@@ -79,6 +79,8 @@ const server = createServer((request, response) => {
 const stream = realtime(server, pool, app.getUpgradeHandler());
 const bus = redisBus(process.env.REDIS_URL, stream.pump);
 async function deliver(gap, schedule) {
+  const timing = {};
+  const started = performance.now();
   const ball = await advance(
     pool,
     gap,
@@ -91,10 +93,21 @@ async function deliver(gap, schedule) {
       await enqueuePush(db, ball);
     },
     schedule,
+    timing,
   );
   if (ball) {
-    void runCommentary();
     stream.pump();
+    if (stream.clients.size)
+      console.log(
+        JSON.stringify({
+          event: "ball_commit",
+          seq: ball.seq,
+          ballAtMs: Date.parse(ball.at),
+          transactionMs: performance.now() - started,
+          ...timing,
+        }),
+      );
+    void runCommentary();
     void bus.publication(ball.seq);
   }
   return ball;

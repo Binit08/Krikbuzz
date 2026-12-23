@@ -81,44 +81,51 @@ export async function advance(
   interval,
   settle = async () => {},
   schedule,
+  timing,
 ) {
-  return transaction(pool, async (client) => {
-    const row = await getMatch(client, "demo", true);
-    const remaining = interval - (row.clock - row.updated_at);
-    if (!row.running || row.paused_until > row.clock || remaining > 0) {
-      schedule?.(
-        row.running && !(row.paused_until > row.clock) ? remaining : 500,
+  return transaction(
+    pool,
+    async (client) => {
+      const row = await getMatch(client, "demo", true);
+      const remaining = interval - (row.clock - row.updated_at);
+      if (!row.running || row.paused_until > row.clock || remaining > 0) {
+        schedule?.(
+          row.running && !(row.paused_until > row.clock) ? remaining : 500,
+        );
+        return null;
+      }
+      const seq = row.seq + 1;
+      const { state, ball } = nextState(
+        row.state,
+        simulatedDelivery(seq),
+        seq,
+        row.clock.toISOString(),
       );
-      return null;
-    }
-    const seq = row.seq + 1;
-    const { state, ball } = nextState(
-      row.state,
-      simulatedDelivery(seq),
-      seq,
-      row.clock.toISOString(),
-    );
-    ball.commentary = fallbackCommentary(ball);
-    ball.commentarySource = "score";
-    await client.query("INSERT INTO balls VALUES ($1, $2, $3)", [
-      "demo",
-      seq,
-      ball,
-    ]);
-    await client.query(
-      "UPDATE matches SET seq = $1, state = $2, updated_at = $3 WHERE id = 'demo'",
-      [seq, state, row.clock],
-    );
-    if (state.result) {
-      await client.query("INSERT INTO match_results VALUES ('demo', $1, $2)", [
-        state.cycle,
-        snapshot(state, seq, row.clock),
+      ball.commentary = fallbackCommentary(ball);
+      ball.commentarySource = "score";
+      await client.query("INSERT INTO balls VALUES ($1, $2, $3)", [
+        "demo",
+        seq,
+        ball,
       ]);
-    }
-    await settle(client, ball, state);
-    await client.query("SELECT pg_notify('krikbuzz_balls', $1)", [String(seq)]);
-    return ball;
-  });
+      await client.query(
+        "UPDATE matches SET seq = $1, state = $2, updated_at = $3 WHERE id = 'demo'",
+        [seq, state, row.clock],
+      );
+      if (state.result) {
+        await client.query(
+          "INSERT INTO match_results VALUES ('demo', $1, $2)",
+          [state.cycle, snapshot(state, seq, row.clock)],
+        );
+      }
+      await settle(client, ball, state);
+      await client.query("SELECT pg_notify('krikbuzz_balls', $1)", [
+        String(seq),
+      ]);
+      return ball;
+    },
+    timing,
+  );
 }
 
 export async function matchRoute(pool, request, response, url) {

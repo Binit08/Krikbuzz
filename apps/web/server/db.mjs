@@ -13,12 +13,17 @@ export function database(connectionString) {
   return pool;
 }
 
-export async function transaction(pool, operation) {
+export async function transaction(pool, operation, timing) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const result = await operation(client);
+    const beforeCommit = timing && performance.now();
     await client.query("COMMIT");
+    if (timing) {
+      timing.commitMs = performance.now() - beforeCommit;
+      timing.committedAtMs = Date.now();
+    }
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
