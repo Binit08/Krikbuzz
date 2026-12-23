@@ -114,6 +114,14 @@ export function Rankings({ view }: { view: View }) {
     ({ status }) => !["pending", "void"].includes(status),
   );
   const correct = settled.filter(({ status }) => status === "correct").length;
+  let streak = 0,
+    longest = 0,
+    run = 0;
+  for (const pick of settled) {
+    run = pick.status === "correct" ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  while (settled[streak]?.status === "correct") streak++;
   return (
     <section className="tile green">
       <h2>
@@ -124,6 +132,36 @@ export function Rankings({ view }: { view: View }) {
         {settled.length > 0 &&
           " · " + Math.round((correct * 100) / settled.length) + "% accuracy"}
       </p>
+      {view === "achievements" && settled.length > 0 && (
+        <>
+          <div className="numbers">
+            <strong>
+              {streak}
+              <small>Current streak</small>
+            </strong>
+            <strong>
+              {longest}
+              <small>Best streak</small>
+            </strong>
+          </div>
+          <p>
+            Based on your latest {picks.length} picks. Pending and void picks do
+            not affect streaks.
+          </p>
+          <h3>Achievements</h3>
+          <ul>
+            {[
+              ["First exact pick", correct >= 1],
+              ["Three correct in a row", longest >= 3],
+              ["Ten exact picks", correct >= 10],
+            ].map(([label, earned]) => (
+              <li key={String(label)}>
+                {earned ? "Earned" : "Locked"} · {label}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {!picks.length && <p>Your picks will appear here.</p>}
       {view === "picks" &&
         picks.map((pick) => (
