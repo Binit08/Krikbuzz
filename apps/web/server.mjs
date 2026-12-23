@@ -68,34 +68,46 @@ const server = createServer((request, response) => {
 });
 const stream = realtime(server, pool, app.getUpgradeHandler());
 const bus = redisBus(process.env.REDIS_URL, stream.pump);
-async function deliver(gap) {
-  const ball = await advance(pool, gap, async (db, ball, state) => {
-    await settlePredictions(db, ball);
-    await enqueueCommentary(db, ball);
-    await enqueuePush(db, ball);
-    await enqueueInningsSummary(db, ball, state);
-  });
+async function deliver(gap, schedule) {
+  const ball = await advance(
+    pool,
+    gap,
+    async (db, ball, state) => {
+      await settlePredictions(db, ball);
+      await enqueueCommentary(db, ball);
+      await enqueueInningsSummary(db, ball, state);
+      await enqueuePush(db, ball);
+    },
+    schedule,
+  );
   if (ball) {
+    void runCommentary();
     stream.pump();
     void bus.publication(ball.seq);
   }
   return ball;
 }
-let stepping = false;
-setInterval(async () => {
-  if (stepping) return;
-  stepping = true;
+async function step() {
+  let delay = 500;
+  const started = performance.now();
   try {
-    await deliver(interval);
+    const ball = await deliver(interval, (remaining) => {
+      delay = remaining;
+    });
+    if (ball) delay = interval;
   } catch (error) {
     console.error("Simulator could not advance", error.message);
   } finally {
-    stepping = false;
+    setTimeout(
+      step,
+      Math.max(50, delay - (performance.now() - started) + 10),
+    ).unref();
   }
-}, 150).unref();
+}
+void step();
 const commentaryMetrics = { aiFailures: 0, aiLatencyMs: null };
 let commentariesInFlight = 0;
-setInterval(async () => {
+async function runCommentary() {
   if (commentariesInFlight >= 3) return;
   commentariesInFlight++;
   try {
@@ -105,7 +117,9 @@ setInterval(async () => {
   } finally {
     commentariesInFlight--;
   }
-}, 500).unref();
+}
+// Recover due retries even when another replica advances the match.
+setInterval(runCommentary, 5000).unref();
 let summarising = false;
 setInterval(async () => {
   if (summarising) return;
@@ -117,7 +131,7 @@ setInterval(async () => {
   } finally {
     summarising = false;
   }
-}, 1000).unref();
+}, 4000).unref();
 let pushing = false;
 setInterval(async () => {
   if (pushing) return;
