@@ -72,6 +72,7 @@ test(
       const at = performance.now();
       await advance(pool, 0);
       if (seq <= 3) void servers[0].bus.publication(seq);
+      if (seq === 3) await Promise.all(servers.map(({ bus }) => bus.close()));
       await Promise.all(
         fans.map(({ received, ws }) =>
           received.length >= seq

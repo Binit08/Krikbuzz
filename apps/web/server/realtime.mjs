@@ -40,48 +40,57 @@ export function realtime(server, pool, fallbackUpgrade) {
           );
           if (!batch.length) return;
           const row = await getMatch(pool);
-          const oldest = Math.min(...batch.map(({ seq }) => seq));
-          const balls = await getBalls(pool, "demo", oldest, 250, row.seq);
-          for (const client of batch) {
-            if (client.socket.readyState !== WebSocket.OPEN) continue;
-            for (const ball of balls) {
-              if (ball.seq <= client.seq) continue;
-              if (client.socket.bufferedAmount > 1_000_000) {
-                client.socket.close(1013);
-                break;
+          // A large historical replay must not hold current viewers behind it.
+          const live = batch.filter((client) => client.seq >= row.seq - 250);
+          const replay = batch.filter((client) => client.seq < row.seq - 250);
+          for (const group of [live, replay]) {
+            if (!group.length) continue;
+            const oldest = Math.min(...group.map(({ seq }) => seq));
+            const balls =
+              oldest < row.seq
+                ? await getBalls(pool, "demo", oldest, 250, row.seq)
+                : [];
+            for (const client of group) {
+              if (client.socket.readyState !== WebSocket.OPEN) continue;
+              for (const ball of balls) {
+                if (ball.seq <= client.seq) continue;
+                if (client.socket.bufferedAmount > 1_000_000) {
+                  client.socket.close(1013);
+                  break;
+                }
+                if (ball.seq !== client.seq + 1) {
+                  client.socket.close(1011, "Replay gap");
+                  break;
+                }
+                client.socket.send(JSON.stringify(ball));
+                client.seq = ball.seq;
+                metrics.deliveries++;
+                if (client.ready) {
+                  metrics.lastLatencyMs = Math.max(
+                    0,
+                    Date.now() - Date.parse(ball.at),
+                  );
+                  metrics.maxLatencyMs = Math.max(
+                    metrics.maxLatencyMs,
+                    metrics.lastLatencyMs,
+                  );
+                }
               }
-              if (ball.seq !== client.seq + 1) {
-                client.socket.close(1011, "Replay gap");
-                break;
-              }
-              client.socket.send(JSON.stringify(ball));
-              client.seq = ball.seq;
-              metrics.deliveries++;
-              if (client.ready) {
-                metrics.lastLatencyMs = Math.max(
-                  0,
-                  Date.now() - Date.parse(ball.at),
+              if (
+                client.seq >= row.seq &&
+                (!client.ready || client.snapshotSeq !== row.seq)
+              ) {
+                client.socket.send(
+                  JSON.stringify({ type: "score_update", match: current(row) }),
                 );
-                metrics.maxLatencyMs = Math.max(
-                  metrics.maxLatencyMs,
-                  metrics.lastLatencyMs,
-                );
-              }
+                client.snapshotSeq = row.seq;
+                client.ready = true;
+              } else if (
+                client.seq < row.seq &&
+                client.socket.readyState === WebSocket.OPEN
+              )
+                queued = true;
             }
-            if (
-              client.seq >= row.seq &&
-              (!client.ready || client.snapshotSeq !== row.seq)
-            ) {
-              client.socket.send(
-                JSON.stringify({ type: "score_update", match: current(row) }),
-              );
-              client.snapshotSeq = row.seq;
-              client.ready = true;
-            } else if (
-              client.seq < row.seq &&
-              client.socket.readyState === WebSocket.OPEN
-            )
-              queued = true;
           }
         } while (queued);
       } catch (error) {
@@ -115,6 +124,7 @@ export function realtime(server, pool, fallbackUpgrade) {
       db.on("notification", ({ channel, payload }) => {
         if (channel === "krikbuzz_chat") publish({ type: "chat_message" });
         else if (channel === "krikbuzz_commentary") {
+          if (!clients.size) return;
           const seq = Number(payload);
           void getBalls(pool, "demo", seq - 1, 1, seq)
             .then(([ball]) => {
