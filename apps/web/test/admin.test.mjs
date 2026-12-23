@@ -86,5 +86,19 @@ test(
     ).json();
     assert.equal(status.running, true);
     assert.equal(status.seq, 1);
+    await pool.query(`INSERT INTO balls(match_id,seq,data)
+      SELECT 'demo',i,jsonb_build_object('seq',i) FROM generate_series(2,1103) i`);
+    await pool.query("UPDATE matches SET seq=1103 WHERE id='demo'");
+    const replay = await call("/api/matches/demo/balls?since=3");
+    assert.equal(replay.status, 200);
+    const { balls } = await replay.json();
+    assert.deepEqual(
+      balls.map((b) => b.seq),
+      Array.from({ length: 1100 }, (_, i) => i + 4),
+    );
+    assert.equal((await call("/api/matches/demo/balls?since=-1")).status, 400);
+    assert.deepEqual(await (await call("/api/health")).json(), {
+      status: "ok",
+    });
   },
 );

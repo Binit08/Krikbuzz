@@ -1,3 +1,4 @@
+import { pipeline } from "node:stream/promises";
 import { transaction } from "./db.mjs";
 import { HttpError, json } from "./http.mjs";
 import {
@@ -131,15 +132,35 @@ export async function matchRoute(pool, request, response, url) {
   const [, id, resource] = match;
   const row = await getMatch(pool, id);
   if (resource === "balls") {
-    json(response, {
-      balls: await getBalls(
-        pool,
-        id,
-        cursor(url.searchParams.get("since")),
-        undefined,
-        row.seq,
-      ),
-    });
+    const since = cursor(url.searchParams.get("since"));
+    if (row.seq - since <= 500) {
+      json(response, { balls: await getBalls(pool, id, since, 500, row.seq) });
+    } else {
+      // Preserve the full replay contract while bounding server memory.
+      async function* pages() {
+        let after = since;
+        yield '{"balls":[';
+        while (after < row.seq) {
+          const page = await getBalls(pool, id, after, 500, row.seq);
+          if (!page.length) throw new Error("Missing delivery history");
+          yield (
+            (after === since ? "" : ",") + JSON.stringify(page).slice(1, -1)
+          );
+          after = page.at(-1).seq;
+        }
+        yield "]}";
+      }
+      response.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      });
+      try {
+        await pipeline(pages(), response);
+      } catch (error) {
+        if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
+      }
+    }
   } else if (resource === "commentary") {
     json(response, {
       balls: await getBalls(pool, id, Math.max(0, row.seq - 30), 30, row.seq),
