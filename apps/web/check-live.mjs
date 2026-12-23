@@ -139,6 +139,18 @@ try {
     "receives >= 1s",
     times.filter((ms) => ms >= 1000).length,
   );
+  for (let seq = start + 1; seq <= start + 5; seq++) {
+    const sample = fans.map((c) => c.timings.get(seq));
+    console.log(
+      "Ball",
+      seq,
+      "min/max ms",
+      Math.min(...sample),
+      Math.max(...sample),
+      "late",
+      sample.filter((ms) => ms >= 1000).length,
+    );
+  }
   times.sort((a, b) => a - b);
   console.log(
     origin,

@@ -97,8 +97,15 @@ export function realtime(server, pool, fallbackUpgrade) {
                   );
                 }
               }
+            }
+            // Queue every small delivery before the larger scorecards. Give
+            // live sockets time to flush, preserving per-viewer frame order.
+            if (group === live && frames.length && group.length > 1)
+              await new Promise((resolve) => setTimeout(resolve, 25));
+            for (const client of group) {
+              if (client.socket.readyState !== WebSocket.OPEN) continue;
               if (
-                client.seq >= row.seq &&
+                client.seq === row.seq &&
                 (!client.ready || client.snapshotSeq !== row.seq)
               ) {
                 snapshot ??= JSON.stringify({
