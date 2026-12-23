@@ -30,7 +30,7 @@ import { redisBus } from "./server/redis.mjs";
 import { realtime } from "./server/realtime.mjs";
 import { api } from "./server/api.mjs";
 
-for (const feature of ["commentary", "summary", "chat", "radio"])
+for (const feature of ["commentary", "summary", "chat", "radio", "ask"])
   dailyLimit(feature);
 const dev = process.argv.includes("--dev");
 const hostname = process.env.HOST || "0.0.0.0";

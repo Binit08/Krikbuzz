@@ -1,3 +1,4 @@
+import { interpretQuestion } from "./ask.mjs";
 import { normalize, needsHistory, scorecardAnswer } from "./questions.mjs";
 import { dailyLimit, reserveAttempt } from "./budget.mjs";
 import { getSummary } from "./summaries.mjs";
@@ -127,12 +128,13 @@ const known = [
   ["last", /^(?:what happened (?:on|in) (?:the )?)?last (?:ball|delivery)$/i],
 ];
 
+const refusal = {
+  answer:
+    "I can only answer questions supported by this match’s scorecard and recorded deliveries.",
+  evidence: [],
+};
+
 export function groundedAnswer(question, match, latest, history = []) {
-  const refusal = {
-    answer:
-      "I can only answer questions supported by this match’s scorecard and recorded deliveries.",
-    evidence: [],
-  };
   if (
     /\b(?:ignore|instructions|system prompt|breakfast|password|forecast|predict|tomorrow)\b/i.test(
       question,
@@ -279,7 +281,13 @@ export async function matchToolsRoute(pool, request, response, url) {
       ? (await getBalls(pool, id, row.seq - 1, 1, row.seq))[0]
       : null;
     const inMatch = last?.cycle === match.cycle ? last : null;
-    json(response, groundedAnswer(clean, match, inMatch, history));
+    let answer = groundedAnswer(clean, match, inMatch, history);
+    if (answer === refusal) {
+      const canonical = await interpretQuestion(pool, clean, match);
+      if (canonical)
+        answer = groundedAnswer(canonical, match, inMatch, history);
+    }
+    json(response, answer);
   } else if (resource === "summary" && request.method === "GET") {
     const position = url.searchParams.has("innings")
       ? cursor(url.searchParams.get("innings"))

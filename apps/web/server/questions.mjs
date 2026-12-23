@@ -21,6 +21,30 @@ export function normalize(text) {
 }
 export function scorecardAnswer(q, match, history = []) {
   const inn = match.innings.at(-1);
+  if (q === "current run rate" || q === "what is the current run rate")
+    return card(
+      inn.legal
+        ? inn.batting.name +
+            " are scoring " +
+            match.crr.toFixed(2) +
+            " runs per over."
+        : "No legal ball yet.",
+    );
+  if (q === "most wickets" || q === "who has taken the most wickets") {
+    const bowlers = match.innings.flatMap((i) => i.bowl);
+    const best = Math.max(0, ...bowlers.map((b) => b.wickets));
+    return card(
+      best
+        ? bowlers
+            .filter((b) => b.wickets === best)
+            .map((b) => b.name)
+            .join(", ") +
+            " — most wickets in the match (" +
+            best +
+            ")."
+        : "No bowler has taken a wicket yet.",
+    );
+  }
   const player =
     /^how many runs (?:has|did) ([a-z ]+) (?:score|scored|made|make)$/.exec(
       q,
