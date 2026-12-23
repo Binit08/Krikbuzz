@@ -1,4 +1,5 @@
 import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import { promisify } from "node:util";
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { transaction } from "./db.mjs";
@@ -56,10 +57,28 @@ export async function requireUser(pool, request, role) {
 }
 
 async function limit(pool, request) {
-  const source =
-    process.env.TRUST_PROXY === "1"
-      ? request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim()
-      : request.socket.remoteAddress;
+  let source = request.socket?.remoteAddress;
+  if (process.env.TRUST_PROXY === "1") {
+    const trustedProxyIPs = process.env.TRUSTED_PROXY_IPS
+      ?.split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (
+      trustedProxyIPs?.length &&
+      !trustedProxyIPs.includes(request.socket?.remoteAddress)
+    )
+      throw new HttpError(503, "Request proxy is not trusted.");
+    const forwarded = request.headers["x-forwarded-for"];
+    if (typeof forwarded === "string") {
+      const candidate = forwarded.split(",").at(-1)?.trim();
+      if (
+        isIP(candidate) &&
+        (!trustedProxyIPs?.length ||
+          trustedProxyIPs.includes(request.socket?.remoteAddress))
+      )
+        source = candidate;
+    }
+  }
   const {
     rows: [row],
   } = await pool.query(

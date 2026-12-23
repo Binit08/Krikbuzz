@@ -17,12 +17,20 @@ import {
 } from "../server/intelligence.mjs";
 
 test("invalid daily limits fail closed and zero prevents provider calls", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "test";
   process.env.GEMINI_TEST_DAILY_LIMIT = "oops";
   assert.throws(() => dailyLimit("test"), /Invalid/);
   process.env.GEMINI_TEST_DAILY_LIMIT = "0";
   assert.equal(await reserveAttempt(null, "test"), false);
   delete process.env.GEMINI_TEST_DAILY_LIMIT;
   assert.equal(await reserveAttempt(null, "test"), true);
+  process.env.NODE_ENV = "production";
+  delete process.env.GEMINI_UNCONFIGURED_DAILY_LIMIT;
+  assert.equal(dailyLimit("unconfigured"), 0);
+  assert.equal(await reserveAttempt(null, "unconfigured"), false);
+  if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = previousNodeEnv;
 });
 
 test(

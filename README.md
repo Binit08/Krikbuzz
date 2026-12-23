@@ -18,7 +18,7 @@ The example connection strings match Compose. For existing services, set `DATABA
 
 To grant admin access to a known account, run `npm run grant-admin -- fan@example.com` from `apps/web` with access to the database. Registration does not control roles.
 
-Run `npm run build && npm start` to test the production build and service worker. The root Dockerfile provides the same setup for Railway. Set `TRUST_PROXY=1` only behind a proxy that appends the client address to `X-Forwarded-For`.
+Run `npm run build && npm start` to test the production build and service worker. The root Dockerfile provides the same setup for Railway. Set `TRUST_PROXY=1` only behind a proxy that appends the client address to `X-Forwarded-For`. Optionally set `TRUSTED_PROXY_IPS` to a comma-separated exact allowlist of trusted proxy addresses.
 
 ## Gemini and notifications
 
