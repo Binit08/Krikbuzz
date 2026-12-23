@@ -76,11 +76,11 @@ test(
     const route = "/api/matches/demo/predictions";
     const pick = { innings: 1, over: 1, bucket: "0-5" };
     assert.equal((await call(route, pick)).status, 401);
-    const two = await Promise.all([
-      call(route, pick, fan.token),
-      call(route, pick, fan.token),
-    ]);
-    assert.deepEqual(two.map(({ status }) => status).sort(), [201, 409]);
+    const simultaneous = await Promise.all(
+      Array.from({ length: 50 }, () => call(route, pick, fan.token)),
+    );
+    assert.equal(simultaneous.filter((r) => r.status === 201).length, 1);
+    assert.equal(simultaneous.filter((r) => r.status === 409).length, 49);
     let state = match();
     const outcomes = [{ extra: "wide", runs: 1 }, ...Array(6).fill({ bat: 0 })];
     for (const [index, outcome] of outcomes.entries()) {
@@ -102,6 +102,25 @@ test(
       if (index === 0)
         assert.equal((await call(route, pick, other.token)).status, 409);
     }
+    for (const account of [fan, other]) {
+      assert.equal(
+        (await call(route, { ...pick, over: 2 }, account.token)).status,
+        201,
+      );
+    }
+    await settlePredictions(pool, {
+      matchId: "demo",
+      cycle: 1,
+      innings: 1,
+      over: 2,
+      overEnd: { runs: 2, complete: false },
+      inningsEnd: true,
+    });
+    assert.equal((await pool.query("SELECT * FROM points_ledger")).rowCount, 1);
+    // Earlier versions recorded zero-point entries for void overs.
+    await pool.query(
+      "INSERT INTO points_ledger SELECT user_id,match_id,cycle,innings,over_number,points FROM predictions WHERE status='void'",
+    );
     const { leaderboard } = await (
       await call("/api/matches/demo/leaderboard")
     ).json();
@@ -116,7 +135,8 @@ test(
     const { predictions } = await (
       await call("/api/me/predictions", undefined, fan.token)
     ).json();
-    assert.equal(predictions[0].actualRuns, 1);
+    assert.equal(predictions[0].status, "void");
+    assert.equal(predictions[1].actualRuns, 1);
     const { stats } = await (
       await call("/api/me/stats", undefined, fan.token)
     ).json();

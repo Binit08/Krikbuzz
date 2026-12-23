@@ -20,6 +20,10 @@ export const predictionSchema = `
     FOREIGN KEY (user_id, match_id, cycle, innings, over_number)
       REFERENCES predictions(user_id, match_id, cycle, innings, over_number) ON DELETE CASCADE
   );
+  CREATE OR REPLACE VIEW scored_picks AS
+    SELECT l.* FROM points_ledger l
+    JOIN predictions p USING (user_id, match_id, cycle, innings, over_number)
+    WHERE p.status IN ('correct','adjacent','incorrect');
 `;
 
 const buckets = ["0-5", "6-10", "11+"];
@@ -37,29 +41,32 @@ export function award(pick, runs, complete) {
 export async function settlePredictions(db, ball) {
   if (!ball.overEnd) return;
   const fields = [ball.matchId, ball.cycle, ball.innings, ball.over];
-  const { rows } = await db.query(
-    "SELECT user_id, bucket FROM predictions WHERE match_id=$1 AND cycle=$2 AND innings=$3 AND over_number = $4 AND status='pending'",
-    fields,
+  // Settle the entire over in one statement while the match row is locked.
+  const awards = buckets.map((bucket) =>
+    award(bucket, ball.overEnd.runs, ball.overEnd.complete),
   );
-  for (const { user_id, bucket } of rows) {
-    // Future picks only void when the innings ends. The current over can settle.
-    const { status, points } = award(
-      bucket,
+  await db.query(
+    `
+    WITH scores AS (
+      SELECT * FROM unnest($5::text[], $6::text[], $7::int[]) AS s(bucket,status,points)
+    ), settled AS (
+      UPDATE predictions p SET status=s.status, points=s.points, actual_runs=$8
+      FROM scores s WHERE p.bucket=s.bucket AND p.match_id=$1 AND p.cycle=$2
+        AND p.innings=$3 AND p.over_number=$4 AND p.status='pending'
+      RETURNING p.user_id, p.match_id, p.cycle, p.innings, p.over_number, p.points, p.status
+    )
+    INSERT INTO points_ledger(user_id,match_id,cycle,innings,over_number,points)
+    SELECT user_id, match_id, cycle, innings, over_number, points FROM settled
+    WHERE status <> 'void' ON CONFLICT DO NOTHING
+  `,
+    [
+      ...fields,
+      buckets,
+      awards.map((a) => a.status),
+      awards.map((a) => a.points),
       ball.overEnd.runs,
-      ball.overEnd.complete,
-    );
-    await db.query(
-      `
-      WITH settled AS (
-        UPDATE predictions SET status=$6, points=$7, actual_runs=$8
-        WHERE match_id=$1 AND cycle=$2 AND innings=$3 AND over_number=$4 AND user_id=$5 AND status='pending'
-        RETURNING user_id, match_id, cycle, innings, over_number, points
-      )
-      INSERT INTO points_ledger SELECT * FROM settled ON CONFLICT DO NOTHING
-    `,
-      [...fields, user_id, status, points, ball.overEnd.runs],
-    );
-  }
+    ],
+  );
   if (ball.inningsEnd) {
     await db.query(
       "UPDATE predictions SET status='void' WHERE match_id=$1 AND cycle=$2 AND innings=$3 AND over_number > $4 AND status='pending'",
@@ -79,7 +86,7 @@ export async function predictionRoute(pool, request, response, url) {
       WITH scores AS (
         SELECT user_id, sum(points)::int AS points, count(*)::int AS settled,
           count(*) FILTER (WHERE points=10)::int AS correct
-        FROM points_ledger WHERE match_id='demo' GROUP BY user_id
+        FROM scored_picks WHERE match_id='demo' GROUP BY user_id
       ), ranked AS (
         SELECT *, (rank() OVER (ORDER BY points DESC))::int AS rank FROM scores
       )
@@ -116,7 +123,7 @@ export async function predictionRoute(pool, request, response, url) {
       WITH scores AS (
         SELECT u.id AS "userId", u.name, sum(l.points)::int AS points, count(*)::int AS settled,
           count(*) FILTER (WHERE l.points=10)::int AS correct
-        FROM points_ledger l JOIN users u ON u.id=l.user_id
+        FROM scored_picks l JOIN users u ON u.id=l.user_id
         WHERE l.match_id=$1 GROUP BY u.id, u.name
       )
       SELECT *, (rank() OVER (ORDER BY points DESC))::int AS rank
