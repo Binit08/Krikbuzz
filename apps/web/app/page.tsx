@@ -30,7 +30,6 @@ import {
   Play,
   Square,
   AudioLines,
-  Shield,
   Target,
   X,
 } from "lucide-react";
@@ -41,7 +40,6 @@ const menu = {
   Ask: MessageSquare,
   Fans: Users,
   Profile: User,
-  "Admin Portal": Shield,
 };
 const tabs = ["Live Match", "Scorecard", "Player Stats", "Predictions"];
 const FEED_PAGE_SIZE = 25;
@@ -520,11 +518,11 @@ function Match() {
               aria-current={
                 name ===
                 (view
-                  ? view === "judge-login"
-                    ? "Admin Portal"
-                    : view === "ask" || view === "voice"
-                      ? "Ask"
-                      : "Profile"
+                  ? view === "ask" || view === "voice"
+                    ? "Ask"
+                    : view === "me"
+                      ? "Profile"
+                      : ""
                   : tab === 4
                     ? "Home"
                     : tab === 3
@@ -534,9 +532,7 @@ function Match() {
                   : undefined
               }
               aria-label={name}
-              onClick={() =>
-                open(name === "Admin Portal" ? "judge-login" : name)
-              }
+              onClick={() => open(name === "Profile" ? "me" : name)}
             >
               <Icon size={20} />
               {name}

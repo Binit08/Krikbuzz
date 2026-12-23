@@ -101,6 +101,7 @@ export function Account({ view }: { view: View }) {
               "settings",
               "notifications",
               "offline",
+              "judge-login",
               ...(user?.role === "admin" ? (["admin"] as const) : []),
             ]}
           />

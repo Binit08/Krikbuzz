@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Volume2, Mic } from "lucide-react";
+import { Volume2, Mic, ArrowUpRight } from "lucide-react";
 import { Links } from "./explore";
 import { useSession } from "./session";
 import { useLive } from "./live";
@@ -34,6 +34,7 @@ export function Ask({
     [status, set] = useState("");
   const rec = useRef<Listener | null>(null);
   const { speak, state } = useSpeech();
+  const askPage = !voice && !compact;
   useEffect(
     () => () => {
       const listener = rec.current;
@@ -126,33 +127,43 @@ export function Ask({
   const inn = match?.innings.at(-1);
   return (
     <>
-      <section className={compact ? "askCompact" : "tile lilac"}>
-        <small>
-          {inn
-            ? inn.batting.code +
-              " " +
-              inn.runs +
-              "/" +
-              inn.wickets +
-              " · " +
-              match?.overs +
-              " overs"
-            : "Ask about this match"}
-        </small>
+      <section className={compact ? "askCompact" : "tile lilac askCard"}>
+        <div className="askCardHeader">
+          <small>
+            {inn
+              ? inn.batting.code +
+                " " +
+                inn.runs +
+                "/" +
+                inn.wickets +
+                " · " +
+                match?.overs +
+                " overs"
+              : "Ask about this match"}
+          </small>
+          {askPage && (
+            <a className="askVoiceLink" href="#voice">
+              Voice assistant <ArrowUpRight size={16} />
+            </a>
+          )}
+        </div>
         {voice && <Mic size={48} />}
-        {!compact &&
-          prompts.map((p) => (
-            <button
-              key={p}
-              disabled={!ready || pending || connection !== "Live"}
-              onClick={() => {
-                edit(p);
-                void ask(p);
-              }}
-            >
-              {p}
-            </button>
-          ))}
+        {!compact && (
+          <div className="askSuggestions">
+            {prompts.map((p) => (
+              <button
+                key={p}
+                disabled={!ready || pending || connection !== "Live"}
+                onClick={() => {
+                  edit(p);
+                  void ask(p);
+                }}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
         {!compact && (
           <details>
             <summary>More scorecard questions</summary>
@@ -184,40 +195,112 @@ export function Ask({
             ))}
           </details>
         )}
+        {askPage && (
+          <section className="askResponseArea" aria-live="polite">
+            {question ? (
+              <>
+                <h3>{question}</h3>
+                {pending && <p role="status">Checking scorecard…</p>}
+                {status && !pending && <p role="alert">{status}</p>}
+                {response && (
+                  <>
+                    <p>{response.answer}</p>
+                    <button onClick={() => speak(response.answer)}>
+                      <Volume2 size={18} /> {state || "Read aloud"}
+                    </button>
+                    {response.evidence.map(({ label, href }) => (
+                      <a href={href} key={href}>
+                        View {label} →
+                      </a>
+                    ))}
+                  </>
+                )}
+              </>
+            ) : (
+              <p className="askEmpty">
+                Ask about the score, players, or a specific over—answers appear
+                here.
+              </p>
+            )}
+          </section>
+        )}
         <form
+          className={askPage ? "askFormPage" : undefined}
           onSubmit={(e) => {
             e.preventDefault();
             void ask(q.trim());
           }}
         >
-          <label>
-            {voice ? "Editable transcript" : "Your question"}
-            <input
-              required
-              maxLength={250}
-              value={q}
-              onChange={(e) => edit(e.target.value)}
-              placeholder="Ask about this match"
-            />
-          </label>
-          <button type="button" onClick={listen}>
-            <Mic size={18} />
-            {status === "Listening…" ? "Stop" : "Speak"}
-          </button>{" "}
+          {askPage ? (
+            <div className="askQuestionField">
+              <label htmlFor="ask-question">Your question</label>
+              <div className="askInputWrap">
+                <input
+                  id="ask-question"
+                  required
+                  maxLength={250}
+                  value={q}
+                  onChange={(e) => edit(e.target.value)}
+                  placeholder="Ask about this match"
+                />
+                <button
+                  className="askMic"
+                  type="button"
+                  aria-label={
+                    status === "Listening…"
+                      ? "Stop voice input"
+                      : "Speak your question"
+                  }
+                  title={status === "Listening…" ? "Stop" : "Speak"}
+                  onClick={listen}
+                >
+                  <Mic size={18} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <label>
+                {voice ? "Editable transcript" : "Your question"}
+                <input
+                  required
+                  maxLength={250}
+                  value={q}
+                  onChange={(e) => edit(e.target.value)}
+                  placeholder="Ask about this match"
+                />
+              </label>
+              <button type="button" onClick={listen}>
+                <Mic size={18} />
+                {status === "Listening…" ? "Stop" : "Speak"}
+              </button>{" "}
+            </>
+          )}
           <button
             className="primary"
             disabled={!ready || pending || connection !== "Live"}
           >
-            {pending ? "Checking scorecard…" : user ? "Ask" : "Sign in to ask"}
+            {pending
+              ? "Checking scorecard…"
+              : askPage || user
+                ? "Ask"
+                : "Sign in to ask"}
           </button>
         </form>
-        <small role="status">{status}</small>
-        <Links
-          to={compact ? ["ask"] : [voice ? "ask" : "voice"]}
-          labels={compact ? { ask: "Submit question" } : undefined}
-        />
+        {askPage && !user && (
+          <small className="askAuthNote">
+            Demo mode · Sign in to ask questions
+          </small>
+        )}
+        {(!askPage || !question) && <small role="status">{status}</small>}
+        {!askPage && (
+          <Links
+            to={compact ? ["ask"] : [voice ? "ask" : "voice"]}
+            labels={compact ? { ask: "Submit question" } : undefined}
+          />
+        )}
       </section>
-      {question && (
+      {!askPage && question && (
         <section
           className={compact ? "askResponse" : "tile"}
           aria-live="polite"

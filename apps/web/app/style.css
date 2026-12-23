@@ -461,6 +461,91 @@ input {
 .chat .askResponse > * + * {
   margin-top: 14px;
 }
+.askCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.askCardHeader small {
+  margin: 0;
+}
+.askVoiceLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.askSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.askSuggestions button {
+  margin: 0;
+}
+.askResponseArea {
+  min-height: 112px;
+  padding: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: white;
+}
+.askResponseArea > * + * {
+  margin-top: 12px;
+}
+.askResponseArea a {
+  display: block;
+}
+.askResponseArea .askEmpty {
+  opacity: 0.72;
+  font-size: 15px;
+}
+.askResponseArea h3 {
+  font-size: 16px;
+}
+.askFormPage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.askQuestionField {
+  min-width: 0;
+  font-weight: 700;
+}
+.askInputWrap {
+  position: relative;
+}
+.askInputWrap input {
+  margin-top: 8px;
+  padding-right: 54px;
+  min-height: 48px;
+}
+.askInputWrap .askMic {
+  position: absolute;
+  top: calc(50% + 4px);
+  right: 6px;
+  transform: translateY(-50%);
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+}
+.askFormPage .primary {
+  min-width: 92px;
+  min-height: 48px;
+  margin: 0;
+}
+.askAuthNote {
+  opacity: 0.72;
+  font-size: 12px;
+}
 input {
   width: 100%;
   border-radius: 32px;
@@ -711,6 +796,17 @@ dialog p {
   }
   .liveFeed > * + * {
     margin-top: 18px;
+  }
+  .askFormPage {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .askFormPage .primary {
+    min-width: 72px;
+    padding-inline: 12px;
+  }
+  .askResponseArea {
+    padding: 14px;
   }
   .delivery.overBreak {
     margin-top: 18px;

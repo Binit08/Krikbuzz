@@ -17,6 +17,14 @@
   gap: 32px;
   align-items: start;
 }
+.flow[data-view="ask"] .flowTitle,
+.flow[data-view="ask"] .spread {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.flow[data-view="ask"] .spread {
+  display: block;
+}
 .resultScorecard {
   grid-column: 1 / -1;
   min-width: 0;
