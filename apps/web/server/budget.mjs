@@ -11,7 +11,7 @@ export function dailyLimit(feature) {
   const key = "GEMINI_" + feature.toUpperCase() + "_DAILY_LIMIT";
   const value = process.env[key];
   if (value === undefined)
-    return ["test", "development"].includes(process.env.NODE_ENV) ? Infinity : 0;
+    return process.env.NODE_ENV === "production" ? 0 : Infinity;
   if (!/^\d{1,9}$/.test(value)) throw new Error("Invalid " + key);
   return Number(value);
 }

@@ -9,6 +9,7 @@ import {
 } from "../server/budget.mjs";
 import { database, migrate } from "../server/db.mjs";
 import { adminSchema, updateMetrics } from "../server/admin.mjs";
+import { authSchema } from "../server/auth.mjs";
 import { matchSchema, initialiseMatch, advance } from "../server/matches.mjs";
 import {
   commentarySchema,
@@ -50,7 +51,7 @@ test(
     });
     await migrate(
       pool,
-      matchSchema + adminSchema + budgetSchema + commentarySchema,
+      authSchema + matchSchema + adminSchema + budgetSchema + commentarySchema,
     );
     await initialiseMatch(pool);
     process.env.GEMINI_VIEWERS_ONLY = "1";
