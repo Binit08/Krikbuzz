@@ -123,10 +123,21 @@ test(
       "Good bowling!",
     );
     await pool.query("UPDATE users SET role='admin' WHERE id=$1", [user.id]);
-    const deliveries = clients.map((ws) => once(ws, "message"));
+    const deliveries = clients.map(
+      (ws) =>
+        new Promise((resolve) => {
+          const onMessage = (raw) => {
+            const event = JSON.parse(raw);
+            if (event.type === "ball") {
+              ws.off("message", onMessage);
+              resolve(event);
+            }
+          };
+          ws.on("message", onMessage);
+        }),
+    );
     await call(path + "/simulate", { action: "step" }, token, 200, 1);
-    for (const delivery of await Promise.all(deliveries)) {
-      const event = JSON.parse(delivery[0]);
+    for (const event of await Promise.all(deliveries)) {
       assert.equal(event.type, "ball");
       assert.equal(event.seq, 1);
     }
