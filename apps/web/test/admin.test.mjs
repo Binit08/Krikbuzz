@@ -67,6 +67,13 @@ test(
       (await call(simulate, { action: "pause" }, token)).status,
       200,
     );
+    const audit = await pool.query(
+      "SELECT actor_id,action,target,outcome FROM admin_audit",
+    );
+    assert.equal(audit.rows.at(-1).actor_id, user.id);
+    assert.equal(audit.rows.at(-1).action, "pause");
+    assert.equal(audit.rows.at(-1).target, "demo");
+    assert.equal(audit.rows.at(-1).outcome, "success");
     assert.equal((await call(simulate, { action: "step" }, token)).status, 409);
     assert.equal(
       (await call(simulate, { action: "pause" }, token)).status,
