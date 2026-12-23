@@ -63,3 +63,44 @@ test("completed overs, maidens, all out, chase, tie and restart", () => {
   assert.equal(tie.inn.legal, 120);
   assert.equal(tie.inn.overTotals.length, 20);
 });
+
+test("simulated World Cup XIs use real bowlers and retain the teams across innings", () => {
+  const game = playing();
+  assert.equal(game.inn.bat[0].name, "Travis Head");
+  assert.equal(game.play({ bat: 1 }).bowler, "Arshdeep Singh");
+  for (let i = 1; i < 120; i++) game.play({ bat: 1 });
+  assert.equal(game.inn.bat[0].name, "Rohit Sharma");
+  assert.equal(game.inn.bat[1].name, "Virat Kohli");
+  assert.equal(game.play({ bat: 0 }).bowler, "Mitchell Starc");
+  assert.ok(!game.inn.bowl.some((b) => b.name === "Matthew Wade"));
+  for (const inn of game.state.innings) {
+    assert.equal(new Set(inn.bat.map((b) => b.name)).size, 11);
+    assert.equal(new Set(inn.bowl.map((b) => b.name)).size, 5);
+    assert.ok(inn.bowl.every((b) => inn.fielding.players.includes(b.name)));
+  }
+});
+
+for (const [target, outcome, credited, bat] of [
+  [1, { extra: "noBall", runs: 1, bat: 1 }, 1, 0],
+  [2, { extra: "noBall", runs: 1, bat: 6 }, 7, 6],
+  [2, { bat: 3 }, 2, 2],
+  [1, { bat: 4 }, 4, 4],
+  [2, { extra: "bye", runs: 3 }, 2, 0],
+]) {
+  test("chase needs " + target + " against " + JSON.stringify(outcome), () => {
+    const game = playing();
+    if (target > 1) game.play({ bat: target - 1 });
+    for (let i = 0; i < 10; i++) game.play({ wicket: "caught" });
+    const ball = game.play(outcome);
+    assert.equal(ball.runs, credited);
+    assert.equal(ball.batRuns, bat);
+    assert.equal(snapshot(game.state, ball.seq, null).rrr, null);
+    assert.equal(ball.result, "India won by 10 wickets");
+  });
+}
+test("last legal ball wicket does not introduce a phantom batter", () => {
+  const game = playing();
+  for (let i = 0; i < 119; i++) game.play({ bat: 0 });
+  game.play({ wicket: "bowled" });
+  assert.equal(game.state.innings[0].next, 2);
+});

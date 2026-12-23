@@ -53,7 +53,7 @@ function Score() {
         <div>
           <h1>
             {inn.batting.code} {inn.runs}/{inn.wickets}{" "}
-            <span>{match.overs} Overs</span>
+            <span>{match.overs} Overs · Demo</span>
           </h1>
           <div className="chase">
             <strong>
@@ -434,7 +434,7 @@ function Match() {
                   ? inn.batting.code + " " + inn.runs + "/" + inn.wickets
                   : "Score loading"}
               </strong>
-              <mark>{status}</mark>
+              <mark>{status} · Demo</mark>
               {match && (
                 <span>
                   {match.overs} Overs{inn?.target && " · Target " + inn.target}

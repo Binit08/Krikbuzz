@@ -134,7 +134,12 @@ function displayInnings(inn: MatchInnings): Innings {
     extras:
       Object.entries(inn.extras)
         .filter(([, runs]) => runs)
-        .map(([kind, runs]) => runs + " " + kind)
+        .map(
+          ([kind, runs]) =>
+            runs +
+            " " +
+            ({ noBall: "no-ball", legBye: "leg bye" }[kind] ?? kind),
+        )
         .join(", ") || "0",
     falls: inn.falls.map(
       (fall) =>
@@ -157,7 +162,8 @@ function displayInnings(inn: MatchInnings): Innings {
           stand.balls +
           ")",
       ),
-      ...(inn.wickets < 10
+      ...(inn.wickets < 10 &&
+      (inn.legal < 120 || inn.standRuns || inn.standBalls)
         ? [
             inn.bat[inn.striker].name +
               " & " +

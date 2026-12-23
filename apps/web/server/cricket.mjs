@@ -1,48 +1,56 @@
+// Playing XIs from the 24 June 2024 T20 World Cup match. Bowling order is simulated.
 const teams = [
   {
     name: "Australia",
     code: "AUS",
     players: [
-      "Oliver Blake",
-      "Noah Grant",
-      "Liam Cole",
-      "Ethan Wells",
-      "Jack Reed",
-      "Lucas Foster",
-      "Charlie Hayes",
-      "Hugo Ward",
-      "Max Clarke",
-      "Leo Finch",
-      "Mason Hill",
+      "Travis Head",
+      "David Warner",
+      "Mitchell Marsh",
+      "Glenn Maxwell",
+      "Marcus Stoinis",
+      "Tim David",
+      "Matthew Wade",
+      "Pat Cummins",
+      "Mitchell Starc",
+      "Adam Zampa",
+      "Josh Hazlewood",
     ],
+    bowlingOrder: [8, 10, 7, 4, 9],
   },
   {
     name: "India",
     code: "IND",
     players: [
-      "Aarav Rao",
-      "Dev Shah",
-      "Ishaan Mehta",
-      "Arjun Patel",
-      "Veer Singh",
-      "Rohan Kumar",
-      "Kabir Sharma",
-      "Neel Joshi",
-      "Aditya Das",
-      "Vivaan Gill",
-      "Reyansh Roy",
+      "Rohit Sharma",
+      "Virat Kohli",
+      "Rishabh Pant",
+      "Suryakumar Yadav",
+      "Shivam Dube",
+      "Hardik Pandya",
+      "Ravindra Jadeja",
+      "Axar Patel",
+      "Kuldeep Yadav",
+      "Jasprit Bumrah",
+      "Arshdeep Singh",
     ],
+    bowlingOrder: [10, 9, 5, 7, 8],
   },
 ];
 
 export const overs = (balls) => Math.floor(balls / 6) + "." + (balls % 6);
 export const rate = (runs, balls) => (balls > 0 ? (runs * 6) / balls : 0);
 
-function innings(team, target = null) {
+function innings(
+  team,
+  target = null,
+  batting = teams[team],
+  fielding = teams[1 - team],
+) {
   return {
     team,
-    batting: teams[team],
-    fielding: teams[1 - team],
+    batting,
+    fielding,
     target,
     runs: 0,
     wickets: 0,
@@ -57,7 +65,7 @@ function innings(team, target = null) {
     next: 2,
     standRuns: 0,
     standBalls: 0,
-    bat: teams[team].players.map((name) => ({
+    bat: batting.players.map((name) => ({
       name,
       runs: 0,
       balls: 0,
@@ -65,8 +73,8 @@ function innings(team, target = null) {
       sixes: 0,
       dismissal: null,
     })),
-    bowl: teams[1 - team].players
-      .slice(6)
+    bowl: (fielding.bowlingOrder ?? [6, 7, 8, 9, 10])
+      .map((i) => fielding.players[i])
       .map((name) => ({ name, balls: 0, runs: 0, wickets: 0, maidens: 0 })),
     extras: { wide: 0, noBall: 0, bye: 0, legBye: 0 },
     falls: [],
@@ -135,12 +143,19 @@ export function nextState(state, outcome, seq, at) {
   const bowler = inn.bowl[overIndex % inn.bowl.length];
   const striker = inn.bat[inn.striker];
   const requiresLegal = outcome.extra !== "wide" && outcome.extra !== "noBall";
-  const batRuns = outcome.bat ?? 0;
-  const extraRuns = outcome.runs ?? 0;
+  // The match ends on the winning run. A boundary still earns its full
+  // allowance unless the automatic penalty already won the chase.
+  const needed = inn.target === null ? Infinity : inn.target - inn.runs;
+  const extraRuns = Math.min(needed, outcome.runs ?? 0);
+  const available = needed - extraRuns;
+  const batRuns =
+    available > 0 && [4, 6].includes(outcome.bat)
+      ? outcome.bat
+      : Math.min(available, outcome.bat ?? 0);
   const runs = batRuns + extraRuns;
   const canDismiss =
     (!inn.freeHit && requiresLegal) || outcome.wicket === "run out";
-  const wicket = canDismiss ? (outcome.wicket ?? null) : null;
+  const wicket = canDismiss && runs < needed ? (outcome.wicket ?? null) : null;
   const charged =
     outcome.extra === "bye" || outcome.extra === "legBye" ? batRuns : runs;
 
@@ -179,7 +194,7 @@ export function nextState(state, outcome, seq, at) {
     });
     inn.standBalls = 0;
     inn.standRuns = 0;
-    if (inn.next < inn.bat.length) inn.striker = inn.next++;
+    if (inn.legal < 120 && inn.next < inn.bat.length) inn.striker = inn.next++;
   } else {
     const completed =
       outcome.extra === "wide" || outcome.extra === "noBall" ? runs - 1 : runs;
@@ -234,17 +249,23 @@ export function nextState(state, outcome, seq, at) {
     inn.timeline.push({ balls: inn.legal, runs: inn.runs, seq });
   if (inningsEnd) {
     ball.inningsEnd = true;
-    if (position === 1) state.innings.push(innings(1 - inn.team, inn.runs + 1));
+    if (position === 1)
+      state.innings.push(
+        innings(1 - inn.team, inn.runs + 1, inn.fielding, inn.batting),
+      );
     else {
       state.result =
         inn.runs >= inn.target
-          ? inn.batting.name + " won by " + (10 - inn.wickets) + " wickets"
+          ? inn.batting.name +
+            " won by " +
+            (10 - inn.wickets) +
+            (inn.wickets === 9 ? " wicket" : " wickets")
           : inn.runs === inn.target - 1
             ? "Match tied"
             : inn.fielding.name +
               " won by " +
               (inn.target - 1 - inn.runs) +
-              " runs";
+              (inn.target - inn.runs === 2 ? " run" : " runs");
       ball.result = state.result;
     }
   }
@@ -267,7 +288,7 @@ export function snapshot(state, seq, at) {
     needed,
     overs: overs(inn.legal),
     crr: rate(inn.runs, inn.legal),
-    rrr: needed === null ? null : rate(needed, remaining),
+    rrr: state.result || needed === null ? null : rate(needed, remaining),
     predictionOver: state.result || nextOver > 20 ? null : nextOver,
   };
 }
@@ -279,7 +300,12 @@ export function fallbackCommentary(ball) {
       ? ball.runs +
         (ball.runs === 1 ? " run" : " runs") +
         " including " +
-        ball.extra
+        ({
+          wide: "a wide",
+          noBall: "a no-ball",
+          bye: "a bye",
+          legBye: "a leg bye",
+        }[ball.extra] ?? ball.extra)
       : ball.batRuns === 0
         ? "dot ball"
         : ball.batRuns + (ball.batRuns === 1 ? " run" : " runs");
