@@ -5,8 +5,6 @@
 <path d="M215 16h40m-40 12h40m-40 12h40m-40 12h40m-40 12h40m-40 12h40m-40 12h40" stroke="#ded2ff"/>
 <path d="M205 110h58l51 42v323H157V152Z" fill="#ffe5ad"/>
 <path d="M284 130v330h30V152Z" fill="#dbab72"/>
-<path d="M165 180l105 40v112l-105-40z" fill="#152b0c"/>
-<path d="M185 212v66m60-43-60 16 60 47" stroke="#8bea27" stroke-width="13" fill="none"/>
 </g>
 <g transform="rotate(-30 322 277)">
 <circle cx="327" cy="284" r="64" fill="#152b0c"/>
