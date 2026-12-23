@@ -1,3 +1,4 @@
+import { reserveAttempt } from "./budget.mjs";
 import { writeHighlights } from "./editorial.mjs";
 import { modelConfigured } from "./model.mjs";
 import { HttpError } from "./http.mjs";
@@ -96,6 +97,13 @@ export async function processSummary(pool, metrics, write = writeHighlights) {
   if (!job) return;
   const at = performance.now();
   try {
+    if (!(await reserveAttempt(pool, "summary"))) {
+      await pool.query(
+        "UPDATE innings_summaries SET attempts=4,due_at=now() WHERE (match_id,cycle,innings)=($1,$2,$3)",
+        [job.match_id, job.cycle, job.innings],
+      );
+      return;
+    }
     const lines = await write(job.facts);
     if (!Array.isArray(lines) || lines.length !== 3)
       throw new Error("Expected three innings highlights");

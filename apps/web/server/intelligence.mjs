@@ -1,4 +1,5 @@
 import { normalize, needsHistory, scorecardAnswer } from "./questions.mjs";
+import { dailyLimit, reserveAttempt } from "./budget.mjs";
 import { getSummary } from "./summaries.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
@@ -17,11 +18,16 @@ export const commentarySchema = `
 `;
 
 export async function enqueueCommentary(db, ball) {
-  if (modelConfigured())
-    await db.query(
-      "INSERT INTO commentary_jobs(match_id, seq) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-      [ball.matchId, ball.seq],
-    );
+  if (!modelConfigured()) return;
+  const limit = dailyLimit("commentary");
+  if (limit === 0) return;
+  const limited = Number.isFinite(limit);
+  await db.query(
+    `INSERT INTO commentary_jobs(match_id,seq)
+    SELECT $1,$2 ${limited ? "WHERE NOT EXISTS (SELECT 1 FROM gemini_usage WHERE feature='commentary' AND day=(now() AT TIME ZONE 'UTC')::date AND attempts >= $3)" : ""}
+    ON CONFLICT DO NOTHING`,
+    limited ? [ball.matchId, ball.seq, limit] : [ball.matchId, ball.seq],
+  );
 }
 
 export async function processCommentary(pool, metrics) {
@@ -40,6 +46,13 @@ export async function processCommentary(pool, metrics) {
   if (!job) return;
   const at = performance.now();
   try {
+    if (!(await reserveAttempt(pool, "commentary"))) {
+      await pool.query(
+        "UPDATE commentary_jobs SET finished=true WHERE match_id=$1 AND seq=$2",
+        [job.match_id, job.seq],
+      );
+      return;
+    }
     const ball = job.data;
     const line = await writeCommentary(ball);
     const values = [job.match_id, job.seq, line];

@@ -1,4 +1,6 @@
 import { securityHeaders } from "./server/http.mjs";
+import { budgetSchema, dailyLimit, hasAudience } from "./server/budget.mjs";
+import { modelConfigured } from "./server/model.mjs";
 import { randomUUID } from "node:crypto";
 import { adminSchema, updateMetrics } from "./server/admin.mjs";
 import { createServer } from "node:http";
@@ -28,6 +30,8 @@ import { redisBus } from "./server/redis.mjs";
 import { realtime } from "./server/realtime.mjs";
 import { api } from "./server/api.mjs";
 
+for (const feature of ["commentary", "summary", "chat", "radio"])
+  dailyLimit(feature);
 const dev = process.argv.includes("--dev");
 const hostname = process.env.HOST || "0.0.0.0";
 const port = Number(process.env.PORT || 3000);
@@ -43,7 +47,8 @@ await migrate(
     summarySchema +
     radioSchema +
     pushSchema +
-    adminSchema,
+    adminSchema +
+    budgetSchema,
 );
 await initialiseMatch(pool);
 await app.prepare();
@@ -74,8 +79,10 @@ async function deliver(gap, schedule) {
     gap,
     async (db, ball, state) => {
       await settlePredictions(db, ball);
-      await enqueueCommentary(db, ball);
-      await enqueueInningsSummary(db, ball, state);
+      if (modelConfigured() && (await hasAudience(db, stream.clients.size))) {
+        await enqueueCommentary(db, ball);
+        await enqueueInningsSummary(db, ball, state);
+      }
       await enqueuePush(db, ball);
     },
     schedule,

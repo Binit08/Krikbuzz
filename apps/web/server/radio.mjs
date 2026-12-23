@@ -1,3 +1,4 @@
+import { reserveAttempt } from "./budget.mjs";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { HttpError, json } from "./http.mjs";
@@ -131,6 +132,8 @@ async function audioFor(pool, id, seq, lang, generate) {
   );
   if (rowCount) {
     try {
+      if (!(await reserveAttempt(pool, "radio")))
+        throw new Error("Daily audio limit");
       const audio = await generate(ball.data, lang);
       await pool.query(
         "UPDATE radio_clips SET audio=$4 WHERE (match_id,seq,lang)=($1,$2,$3)",
