@@ -159,13 +159,16 @@ export async function notificationRoute(pool, request, response, url) {
       endpoint,
       keys: { p256dh: body.keys.p256dh, auth: body.keys.auth },
     };
-    await pool.query(
+    const saved = await pool.query(
       `
       INSERT INTO push_subscriptions VALUES ($1,$2,$3)
-      ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, subscription=excluded.subscription
+      ON CONFLICT(endpoint) DO UPDATE SET subscription=excluded.subscription
+      WHERE push_subscriptions.user_id=excluded.user_id
     `,
       [endpoint, user.id, subscription],
     );
+    if (!saved.rowCount)
+      throw new HttpError(409, "This subscription belongs to another account.");
   }
   json(response, { status: "ok" });
   return true;

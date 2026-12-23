@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { randomUUID, createHash } from "node:crypto";
 import { database, migrate } from "../server/db.mjs";
 import { authSchema } from "../server/auth.mjs";
 import {
+  notificationRoute,
   deliverPush,
   enqueuePush,
   pushSchema,
@@ -72,6 +74,41 @@ test(
       user.id,
       { endpoint },
     ]);
+    const {
+      rows: [other],
+    } = await pool.query(
+      "INSERT INTO users(email,name,password) VALUES ('other@example.test','Other','test') RETURNING id",
+    );
+    const token = "a".repeat(43);
+    await pool.query("INSERT INTO sessions(digest,user_id) VALUES ($1,$2)", [
+      createHash("sha256").update(token).digest("hex"),
+      other.id,
+    ]);
+    const request = Readable.from([
+      JSON.stringify({
+        endpoint,
+        keys: {
+          p256dh: Buffer.alloc(65).toString("base64url"),
+          auth: Buffer.alloc(16).toString("base64url"),
+        },
+      }),
+    ]);
+    request.headers = { authorization: "Bearer " + token };
+    request.method = "POST";
+    await assert.rejects(
+      notificationRoute(
+        pool,
+        request,
+        {},
+        new URL("https://example.test/api/notifications/subscriptions"),
+      ),
+      { status: 409 },
+    );
+    assert.equal(
+      (await pool.query("SELECT user_id FROM push_subscriptions")).rows[0]
+        .user_id,
+      user.id,
+    );
     const ball = {
       seq: 10,
       delivery: "1.4",
