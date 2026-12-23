@@ -79,6 +79,12 @@ test(
         (await call(reaction, { emoji: "🔥", selected: true }, token)).status,
         200,
       );
+    const batch = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        call(reaction, { emoji: "🔥", selected: true }, token),
+      ),
+    );
+    assert.equal(batch.filter((r) => r.status === 429).length, 2);
     const ranked = await (await call(chat, undefined, token)).json();
     assert.deepEqual(ranked.messages[0].reactions["🔥"], {
       count: 1,
@@ -86,3 +92,17 @@ test(
     });
   },
 );
+
+for (const [text, allowed] of [
+  ["क्या शानदार गेंदबाज़ी है!", true],
+  ["Kya shot hai yaar!", true],
+  ["तुम मर जाओ", false],
+  ["tu mar ja", false],
+  ["https://one.test https://two.test", false],
+  ["https://www.example.test/score", true],
+  ["\u200b", false],
+]) {
+  test("chat rules for " + JSON.stringify(text), () =>
+    assert.equal(passesChatFilter(text), allowed),
+  );
+}
