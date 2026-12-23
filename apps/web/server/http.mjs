@@ -37,8 +37,45 @@ export function string(value, max, min = 1) {
   if (
     typeof value !== "string" ||
     value.length > max ||
+    /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value) ||
+    !value.isWellFormed() ||
     value.trim().length < min
   )
     throw new HttpError(400, "Check the submitted fields.");
   return value.trim();
+}
+
+// Non-browser clients may omit Origin. Browsers must use this service's host.
+export function allowedOrigin(headers) {
+  const origin = headers.origin;
+  if (
+    headers["sec-fetch-site"] &&
+    !["same-origin", "none"].includes(headers["sec-fetch-site"])
+  )
+    return false;
+  if (origin === undefined) return true;
+  try {
+    const url = new URL(origin);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      url.origin === origin &&
+      url.host === headers.host?.toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function securityHeaders(response) {
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("X-Frame-Options", "DENY");
+  response.setHeader("Referrer-Policy", "same-origin");
+  response.setHeader(
+    "Permissions-Policy",
+    "camera=(), geolocation=(), microphone=(self)",
+  );
+  response.setHeader(
+    "Content-Security-Policy",
+    "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+  );
 }

@@ -1,3 +1,4 @@
+import { allowedOrigin } from "./http.mjs";
 import { WebSocketServer, WebSocket } from "ws";
 import { current, cursor, getBalls, getMatch } from "./matches.mjs";
 
@@ -129,9 +130,19 @@ export function realtime(server, pool, fallbackUpgrade) {
   }
 
   server.on("upgrade", (request, socket, head) => {
-    const url = new URL(request.url, "http://localhost");
+    let url;
+    try {
+      url = new URL(request.url, "http://localhost");
+    } catch {
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== "/ws") {
       fallbackUpgrade(request, socket, head);
+      return;
+    }
+    if (!allowedOrigin(request.headers)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }
     let since;

@@ -6,11 +6,17 @@ import { notificationRoute } from "./notifications.mjs";
 import { radioRoute } from "./radio.mjs";
 import { adminRoute } from "./admin.mjs";
 import { authRoute } from "./auth.mjs";
-import { HttpError, json } from "./http.mjs";
+import { allowedOrigin, HttpError, json } from "./http.mjs";
 
 export function api(pool, runtime) {
   return async (request, response, url) => {
     try {
+      if (
+        (request.method !== "GET" ||
+          /\/(radio|summary)(?:\/|$)/.test(url.pathname)) &&
+        !allowedOrigin(request.headers)
+      )
+        throw new HttpError(403, "Use the same site for this request.");
       if (request.method === "GET" && url.pathname === "/api/health") {
         await pool.query("SELECT 1");
         return json(response, { status: "ok" });
@@ -30,7 +36,7 @@ export function api(pool, runtime) {
       throw new HttpError(404, "Endpoint not found.");
     } catch (error) {
       if (!(error instanceof HttpError))
-        console.error("API request failed", error.message);
+        console.error("API request failed", error.code ?? error.name);
       if (!response.headersSent)
         json(
           response,
@@ -40,7 +46,7 @@ export function api(pool, runtime) {
                 ? error.message
                 : "Service unavailable. Try again.",
           },
-          error.status ?? 503,
+          error instanceof HttpError ? error.status : 503,
         );
     }
   };

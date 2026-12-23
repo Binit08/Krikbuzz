@@ -1,3 +1,4 @@
+import { securityHeaders } from "./server/http.mjs";
 import { randomUUID } from "node:crypto";
 import { adminSchema, updateMetrics } from "./server/admin.mjs";
 import { createServer } from "node:http";
@@ -50,6 +51,7 @@ const handle = app.getRequestHandler();
 const interval = 2800;
 const dispatch = api(pool, { deliver, interval });
 const server = createServer((request, response) => {
+  securityHeaders(response);
   let url;
   try {
     url = new URL(request.url, "http://localhost");
