@@ -1,3 +1,5 @@
+import { fallbackCommentary } from "../shared/commentary.mjs";
+
 // Playing XIs from the 24 June 2024 T20 World Cup match. Bowling order is simulated.
 const teams = [
   {
@@ -57,6 +59,7 @@ function innings(
     legal: 0,
     deliveries: 0,
     overDeliveries: 0,
+    extraDeliveries: 0,
     overRuns: 0,
     bowlerRuns: 0,
     freeHit: false,
@@ -161,6 +164,7 @@ export function nextState(state, outcome, seq, at) {
 
   inn.deliveries++;
   inn.overDeliveries++;
+  inn.extraDeliveries = requiresLegal ? 0 : (inn.extraDeliveries ?? 0) + 1;
   inn.runs += runs;
   inn.overRuns += runs;
   inn.bowlerRuns += charged;
@@ -201,6 +205,15 @@ export function nextState(state, outcome, seq, at) {
     if (completed % 2) swap(inn);
   }
 
+  const deliveryNumber =
+    overIndex +
+    "." +
+    (requiresLegal ? ((inn.legal - 1) % 6) + 1 : (inn.legal % 6) + 1);
+  const deliverySuffix = requiresLegal
+    ? ""
+    : " " +
+      (outcome.extra === "wide" ? "wd" : "nb") +
+      (inn.extraDeliveries > 1 ? " (" + inn.extraDeliveries + ")" : "");
   const ball = {
     type: "ball",
     matchId: "demo",
@@ -208,10 +221,7 @@ export function nextState(state, outcome, seq, at) {
     cycle: state.cycle,
     innings: position,
     over: overIndex + 1,
-    delivery:
-      overIndex +
-      "." +
-      (requiresLegal ? ((inn.legal - 1) % 6) + 1 : (inn.legal % 6) + 1),
+    delivery: deliveryNumber + deliverySuffix,
     legal: requiresLegal,
     runs,
     batRuns,
@@ -293,21 +303,4 @@ export function snapshot(state, seq, at) {
   };
 }
 
-export function fallbackCommentary(ball) {
-  const event = ball.wicket
-    ? "wicket (" + ball.wicket + ")"
-    : ball.extra
-      ? ball.runs +
-        (ball.runs === 1 ? " run" : " runs") +
-        " including " +
-        ({
-          wide: "a wide",
-          noBall: "a no-ball",
-          bye: "a bye",
-          legBye: "a leg bye",
-        }[ball.extra] ?? ball.extra)
-      : ball.batRuns === 0
-        ? "dot ball"
-        : ball.batRuns + (ball.batRuns === 1 ? " run" : " runs");
-  return ball.bowler + " to " + ball.batsman + ", " + event + ".";
-}
+export { fallbackCommentary };

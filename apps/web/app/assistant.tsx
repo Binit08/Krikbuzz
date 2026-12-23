@@ -126,7 +126,7 @@ export function Ask({
   const inn = match?.innings.at(-1);
   return (
     <>
-      <section className="tile lilac">
+      <section className={compact ? "askCompact" : "tile lilac"}>
         <small>
           {inn
             ? inn.batting.code +
@@ -212,10 +212,16 @@ export function Ask({
           </button>
         </form>
         <small role="status">{status}</small>
-        <Links to={compact ? ["ask"] : [voice ? "ask" : "voice"]} />
+        <Links
+          to={compact ? ["ask"] : [voice ? "ask" : "voice"]}
+          labels={compact ? { ask: "Submit question" } : undefined}
+        />
       </section>
       {question && (
-        <section className="tile" aria-live="polite">
+        <section
+          className={compact ? "askResponse" : "tile"}
+          aria-live="polite"
+        >
           <h3>{question}</h3>
           {response && (
             <>

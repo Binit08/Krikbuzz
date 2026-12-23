@@ -19,7 +19,7 @@ function replies(lines, approved = true) {
 }
 
 test("commentary accepts original verified phrasing and rejects unsupported claims", async () => {
-  const line = "Rao adds 4 off Ward, taking the score to 33 for 1.";
+  const line = "4 runs off the bat.";
   assert.equal(await writeCommentary(ball, replies([line])), line);
   await assert.rejects(
     writeCommentary(ball, replies(["Rao hits 6."])),
@@ -32,6 +32,19 @@ test("commentary accepts original verified phrasing and rejects unsupported clai
     ),
     /verified/,
   );
+});
+
+test("commentary facts omit player names and running totals", async () => {
+  let facts;
+  const generate = async (_instruction, input) => {
+    if (facts === undefined) {
+      facts = input;
+      return JSON.stringify({ lines: ["4 runs off the bat."] });
+    }
+    return JSON.stringify({ approved: true });
+  };
+  await writeCommentary(ball, generate);
+  assert.doesNotMatch(JSON.stringify(facts), /Aarav Rao|Hugo Ward|33/);
 });
 
 test("summaries require three verified highlights with their own source figures", async () => {

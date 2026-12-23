@@ -134,10 +134,9 @@ test(
         await pool.query("SELECT data FROM balls WHERE seq=$1", [seq])
       ).rows[0].data;
       assert.equal(saved.reusedPhrase, seq === 4);
-      assert.ok(saved.commentary.includes("Batter " + seq + "."));
-      assert.ok(
-        saved.commentary.endsWith(seq + "/" + ball.score.wickets + "."),
-      );
+      assert.equal(saved.commentary, "A delivery is recorded.");
+      assert.ok(!saved.commentary.includes("Batter " + seq));
+      assert.ok(!saved.commentary.includes(seq + "/" + ball.score.wickets));
     }
     assert.equal(calls, 2);
     let delay;

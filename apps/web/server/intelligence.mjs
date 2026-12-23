@@ -80,18 +80,6 @@ export async function processCommentary(pool, metrics) {
           [outcome, line],
         );
     }
-    if (reusable)
-      line =
-        ball.bowler +
-        " to " +
-        ball.batsman +
-        ". " +
-        line +
-        " " +
-        ball.score.runs +
-        "/" +
-        ball.score.wickets +
-        ".";
     const values = [job.match_id, job.seq, line, reused];
     await pool.query(
       `

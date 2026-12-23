@@ -7,6 +7,9 @@ import {
 } from "react";
 import { readScore, writeScore } from "./cache";
 import { requestJson } from "./session";
+import { ballCommentary } from "../shared/commentary.mjs";
+
+export { ballCommentary };
 
 export type Ball = {
   seq: number;
@@ -17,6 +20,7 @@ export type Ball = {
   legal: boolean;
   runs: number;
   batRuns: number;
+  extraRuns?: number;
   extra: string | null;
   wicket: string | null;
   batsman: string;
@@ -107,7 +111,35 @@ export const ballMark = (ball: Ball) =>
         " " +
         ({ wide: "wd", noBall: "nb", bye: "b", legBye: "lb" }[ball.extra] ||
           ball.extra)
-      : String(ball.runs || "•");
+      : ball.batRuns === 6
+        ? "6"
+        : String(ball.runs || "•");
+export const ballMarkClass = (ball: Ball) =>
+  ball.wicket
+    ? "wicket"
+    : ball.batRuns === 4 || ball.batRuns === 6
+      ? "boundary"
+      : "";
+const deliveryBase = (delivery: string) =>
+  delivery.replace(/ (?:wd|nb)(?: \(\d+\))?$/, "");
+export const deliveryLabel = (ball: Ball, balls: Ball[]) => {
+  const base = deliveryBase(ball.delivery);
+  if (ball.legal) return base;
+  const ordinal = Math.max(
+    Number(ball.delivery.match(/ \((\d+)\)$/)?.[1] ?? 0),
+    balls.filter(
+      (candidate) =>
+        !candidate.legal &&
+        candidate.seq <= ball.seq &&
+        candidate.cycle === ball.cycle &&
+        candidate.innings === ball.innings &&
+        candidate.over === ball.over &&
+        deliveryBase(candidate.delivery) === base,
+    ).length,
+  );
+  const kind = ball.extra === "wide" ? "wd" : "nb";
+  return base + " " + kind + (ordinal > 1 ? " (" + ordinal + ")" : "");
+};
 export const ist = (at: string) =>
   new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",

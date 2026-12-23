@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { match, nextState, overs, rate, snapshot } from "../server/cricket.mjs";
+import {
+  fallbackCommentary,
+  match,
+  nextState,
+  overs,
+  rate,
+  snapshot,
+} from "../server/cricket.mjs";
+import { ballCommentary } from "../shared/commentary.mjs";
 
 function playing() {
   let state = match();
@@ -39,6 +47,46 @@ test("extras, free hits, strike and innings rates use legal balls", () => {
   assert.equal(game.inn.runs, 5);
   assert.equal(overs(17), "2.5");
   assert.equal(rate(34, 17), 12);
+});
+
+test("illegal deliveries are distinguished from the legal ball number", () => {
+  const game = playing();
+  const firstWide = game.play({ extra: "wide", runs: 1 });
+  const secondWide = game.play({ extra: "wide", runs: 1 });
+  const legalWicket = game.play({ wicket: "bowled" });
+
+  assert.equal(firstWide.delivery, "0.1 wd");
+  assert.equal(secondWide.delivery, "0.1 wd (2)");
+  assert.equal(legalWicket.delivery, "0.1");
+});
+
+test("fallback commentary uses concise extras notation and no player names", () => {
+  const ball = {
+    bowler: "Adam Zampa",
+    batsman: "Jasprit Bumrah",
+    batRuns: 0,
+    runs: 1,
+    extraRuns: 1,
+    extra: "wide",
+    wicket: null,
+  };
+  assert.equal(fallbackCommentary(ball), "1 wide.");
+  assert.equal(fallbackCommentary({ ...ball, extra: "legBye" }), "1 leg bye.");
+  assert.equal(fallbackCommentary({ ...ball, extra: "bye" }), "1 bye.");
+});
+
+test("legacy commentary falls back when it repeats names or wicket text", () => {
+  const ball = {
+    bowler: "Marcus Stoinis",
+    batsman: "Axar Patel",
+    batRuns: 0,
+    runs: 0,
+    extra: null,
+    wicket: "bowled",
+    commentarySource: "ai",
+    commentary: "Wicket (bowled) Wicket (bowled)",
+  };
+  assert.equal(ballCommentary(ball), "Wicket (bowled).");
 });
 
 test("completed overs, maidens, all out, chase, tie and restart", () => {

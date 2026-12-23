@@ -68,6 +68,14 @@ export async function getBalls(
   return rows.map(({ data }) => data);
 }
 
+export async function getBallsBefore(db, id, before, limit = 25) {
+  const { rows } = await db.query(
+    "SELECT data FROM balls WHERE match_id = $1 AND seq < $2 ORDER BY seq DESC LIMIT $3",
+    [id, before, limit],
+  );
+  return rows.reverse().map(({ data }) => data);
+}
+
 export async function advance(
   pool,
   interval,
@@ -138,33 +146,47 @@ export async function matchRoute(pool, request, response, url) {
   const [, id, resource] = match;
   const row = await getMatch(pool, id);
   if (resource === "balls") {
-    const since = cursor(url.searchParams.get("since"));
-    if (row.seq - since <= 500) {
-      json(response, { balls: await getBalls(pool, id, since, 500, row.seq) });
-    } else {
-      // Preserve the full replay contract while bounding server memory.
-      async function* pages() {
-        let after = since;
-        yield '{"balls":[';
-        while (after < row.seq) {
-          const page = await getBalls(pool, id, after, 500, row.seq);
-          if (!page.length) throw new Error("Missing delivery history");
-          yield (
-            (after === since ? "" : ",") + JSON.stringify(page).slice(1, -1)
-          );
-          after = page.at(-1).seq;
-        }
-        yield "]}";
-      }
-      response.writeHead(200, {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
+    const before = url.searchParams.get("before");
+    if (before !== null) {
+      const limit = url.searchParams.has("limit")
+        ? cursor(url.searchParams.get("limit"))
+        : 25;
+      if (limit < 1 || limit > 30)
+        throw new HttpError(400, "Batch size must be from 1 to 30.");
+      json(response, {
+        balls: await getBallsBefore(pool, id, cursor(before), limit),
       });
-      try {
-        await pipeline(pages(), response);
-      } catch (error) {
-        if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
+    } else {
+      const since = cursor(url.searchParams.get("since"));
+      if (row.seq - since <= 500) {
+        json(response, {
+          balls: await getBalls(pool, id, since, 500, row.seq),
+        });
+      } else {
+        // Preserve the full replay contract while bounding server memory.
+        async function* pages() {
+          let after = since;
+          yield '{"balls":[';
+          while (after < row.seq) {
+            const page = await getBalls(pool, id, after, 500, row.seq);
+            if (!page.length) throw new Error("Missing delivery history");
+            yield (
+              (after === since ? "" : ",") + JSON.stringify(page).slice(1, -1)
+            );
+            after = page.at(-1).seq;
+          }
+          yield "]}";
+        }
+        response.writeHead(200, {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        });
+        try {
+          await pipeline(pages(), response);
+        } catch (error) {
+          if (error.code !== "ERR_STREAM_PREMATURE_CLOSE") throw error;
+        }
       }
     }
   } else if (resource === "commentary") {

@@ -36,20 +36,9 @@ async function rewrite(facts, instruction, generate) {
 }
 
 export async function writeCommentary(ball, generate = model) {
-  const facts = {
-    battingPlayer: ball.batsman,
-    bowlingPlayer: ball.bowler,
-    batterRuns: ball.batRuns,
-    totalDeliveryRuns: ball.runs,
-    extraType: ball.extra,
-    wicket: ball.wicket,
-    delivery: ball.delivery,
-    runsAfterBall: ball.score.runs,
-    wicketsAfterBall: ball.score.wickets,
-  };
   const [line] = await rewrite(
-    [facts],
-    "Write one original, short English line as a cricket commentator. Describe the outcome as a natural sentence with at most 22 words.",
+    [outcomeFacts(ball)],
+    "Write one short, standalone English sentence about this delivery's outcome. Do not use player names or describe shot placement or technique. Distinguish extras from runs off the bat. Use only digits for run counts.",
     generate,
   );
   return line;

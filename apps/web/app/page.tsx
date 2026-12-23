@@ -1,5 +1,14 @@
 "use client";
-import { type Ball, LiveProvider, useLive, ballMark, oversText } from "./live";
+import {
+  type Ball,
+  LiveProvider,
+  useLive,
+  ballCommentary,
+  ballMark,
+  ballMarkClass,
+  deliveryLabel,
+  oversText,
+} from "./live";
 import { usePicks, type Pick } from "./rankings";
 import { requestJson, SessionProvider, useSession } from "./session";
 import { useRadioPlayback } from "./radio-playback";
@@ -8,7 +17,7 @@ import { Flow } from "./flows";
 import { Links, titles, View } from "./explore";
 import { Home, Scorecard } from "./screens";
 import { Fans } from "./chat";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   ArrowLeft,
   Bell,
@@ -35,6 +44,7 @@ const menu = {
   "Admin Portal": Shield,
 };
 const tabs = ["Live Match", "Scorecard", "Player Stats", "Predictions"];
+const FEED_PAGE_SIZE = 25;
 function Score() {
   const { match, status } = useLive();
   if (!match)
@@ -235,7 +245,10 @@ function Prediction() {
           </button>
         </>
       )}
-      <small>10 pts correct · 3 adjacent · Incomplete overs are void</small>
+      <small>
+        10 pts for exact score · 3 pts for adjacent bracket · Incomplete overs
+        void
+      </small>
       {result.key === key && <p role="alert">{result.text}</p>}
       {previous && (
         <p>
@@ -261,10 +274,111 @@ function Match() {
   const { match, balls, status, missed } = useLive();
   const [selectedBall, setSelectedBall] = useState<number | null>(null);
   const [archive, setArchive] = useState<{ seq: number; ball?: Ball }>();
+  const [earlierBalls, setEarlierBalls] = useState<Ball[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyExhausted, setHistoryExhausted] = useState(false);
+  const [mobileFeed, setMobileFeed] = useState(false);
+  const feedContainerRef = useRef<HTMLDivElement>(null);
+  const feedSentinelRef = useRef<HTMLDivElement>(null);
+  const loadingOlderRef = useRef(false);
+  const goLiveAfterRender = useRef(false);
   const scrolledBall = useRef<number | null>(null);
   const visibleBall = balls.find((ball) => ball.seq === selectedBall);
   const archivalBall = archive?.seq === selectedBall ? archive.ball : undefined;
-  const feed = archivalBall && !visibleBall ? [...balls, archivalBall] : balls;
+  const feed = useMemo(() => {
+    const unique = new Map<number, Ball>();
+    for (const ball of [
+      ...earlierBalls,
+      ...balls,
+      ...(archivalBall ? [archivalBall] : []),
+    ])
+      unique.set(ball.seq, ball);
+    return [...unique.values()].sort((first, second) => first.seq - second.seq);
+  }, [earlierBalls, balls, archivalBall]);
+  const newestFirstFeed = feed.slice().reverse();
+  const oldestSequence = feed[0]?.seq ?? 0;
+  const hasOlderHistory = oldestSequence > 1 && !historyExhausted;
+  const [tab, setTab] = useState(0);
+  const [panel, setPanel] = useState("");
+  const [query, search] = useState("");
+  const modal = useRef<HTMLDialogElement>(null);
+  const [view, select] = useState<View | null>(null);
+  const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
+  const loadOlder = useCallback(async () => {
+    if (!hasOlderHistory || loadingOlderRef.current) return;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    setHistoryError("");
+    try {
+      const params = new URLSearchParams({
+        before: String(oldestSequence),
+        limit: String(FEED_PAGE_SIZE),
+      });
+      const { balls: page } = await requestJson<{ balls: Ball[] }>(
+        "/api/matches/demo/balls?" + params,
+      );
+      setEarlierBalls((current) => {
+        const bySequence = new Map(current.map((ball) => [ball.seq, ball]));
+        for (const ball of page) bySequence.set(ball.seq, ball);
+        return [...bySequence.values()].sort(
+          (first, second) => first.seq - second.seq,
+        );
+      });
+      if (page.length < FEED_PAGE_SIZE) setHistoryExhausted(true);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : "Earlier deliveries could not be loaded.",
+      );
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }, [hasOlderHistory, oldestSequence]);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 960px)");
+    const update = () => setMobileFeed(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    const root = mobileFeed ? null : feedContainerRef.current;
+    const sentinel = feedSentinelRef.current;
+    if (
+      !sentinel ||
+      (!mobileFeed && !root) ||
+      !hasOlderHistory ||
+      loadingOlder ||
+      historyError
+    )
+      return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadOlder();
+      },
+      { root, rootMargin: "160px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [
+    hasOlderHistory,
+    historyError,
+    loadingOlder,
+    loadOlder,
+    mobileFeed,
+    tab,
+    view,
+  ]);
+  const scrollFeedToTop = useCallback(() => {
+    const container = feedContainerRef.current;
+    if (!container) return;
+    if (mobileFeed)
+      container.scrollIntoView({ behavior: "smooth", block: "start" });
+    else container.scrollTo({ top: 0, behavior: "smooth" });
+  }, [mobileFeed]);
 
   const inn = match?.innings.at(-1);
   const players = inn ? [inn.bat[inn.striker], inn.bat[inn.partner]] : [];
@@ -276,12 +390,6 @@ function Match() {
       ball.over === overNumber,
   );
   const bowler = inn?.bowl[(overNumber - 1) % inn.bowl.length];
-  const [tab, setTab] = useState(0);
-  const [panel, setPanel] = useState("");
-  const [query, search] = useState("");
-  const modal = useRef<HTMLDialogElement>(null);
-  const [view, select] = useState<View | null>(null);
-  const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
       navigator.serviceWorker.register("/offline.js").catch(() => {});
@@ -337,9 +445,23 @@ function Match() {
     if (!selectedBall || scrolledBall.current === selectedBall) return;
     const evidence = document.getElementById("ball-" + selectedBall);
     if (!evidence) return;
-    evidence.scrollIntoView({ block: "center" });
+    const container = feedContainerRef.current;
+    if (container && !mobileFeed) {
+      const box = container.getBoundingClientRect();
+      const item = evidence.getBoundingClientRect();
+      container.scrollTo({
+        top:
+          container.scrollTop +
+          item.top -
+          box.top -
+          (container.clientHeight - evidence.clientHeight) / 2,
+        behavior: "smooth",
+      });
+    } else {
+      evidence.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
     scrolledBall.current = selectedBall;
-  }, [selectedBall, visibleBall, archivalBall]);
+  }, [selectedBall, visibleBall, archivalBall, mobileFeed]);
   function open(name: string) {
     if (sections.includes(name) || Object.hasOwn(titles, name.toLowerCase())) {
       modal.current?.close();
@@ -351,6 +473,19 @@ function Match() {
     setPanel(name);
     modal.current?.showModal();
   }
+  function goLive() {
+    if (!view && tab === 0) {
+      scrollFeedToTop();
+      return;
+    }
+    goLiveAfterRender.current = true;
+    open("Live");
+  }
+  useEffect(() => {
+    if (!goLiveAfterRender.current || view || tab !== 0) return;
+    goLiveAfterRender.current = false;
+    requestAnimationFrame(scrollFeedToTop);
+  }, [scrollFeedToTop, tab, view]);
   return (
     <>
       <button
@@ -528,8 +663,8 @@ function Match() {
                   <Links to={["radio", "rewind", "summary"]} />
                   {missed && <a href="#rewind">See what you missed</a>}
                   <div className="row feed">
-                    <h2>Live feed</h2>
-                    <button onClick={() => open("Live")}>Go live</button>
+                    <h2 id="live-feed-heading">Live feed</h2>
+                    <button onClick={goLive}>Go live</button>
                   </div>
                   {selectedBall &&
                     !visibleBall &&
@@ -537,34 +672,62 @@ function Match() {
                     !archivalBall && (
                       <p role="status">This delivery is unavailable.</p>
                     )}
-                  {feed
-                    .slice()
-                    .reverse()
-                    .map((ball) => (
-                      <div
-                        key={ball.seq}
-                        className="delivery"
-                        id={"ball-" + ball.seq}
-                      >
-                        <strong>{ballMark(ball)}</strong>
-                        <div>
-                          <h3>
-                            {ball.delivery}{" "}
-                            <small>
+                  <div
+                    className="liveFeed"
+                    ref={feedContainerRef}
+                    role="region"
+                    aria-labelledby="live-feed-heading"
+                    tabIndex={0}
+                    aria-busy={loadingOlder}
+                  >
+                    {newestFirstFeed.map((ball, index) => {
+                      const newer = newestFirstFeed[index - 1];
+                      const overBreak = Boolean(
+                        newer &&
+                        (newer.cycle !== ball.cycle ||
+                          newer.innings !== ball.innings ||
+                          newer.over !== ball.over),
+                      );
+                      return (
+                        <div
+                          key={ball.seq}
+                          className={
+                            "delivery" + (overBreak ? " overBreak" : "")
+                          }
+                          id={"ball-" + ball.seq}
+                        >
+                          <strong className={ballMarkClass(ball)}>
+                            {ballMark(ball)}
+                          </strong>
+                          <div>
+                            <h3>{deliveryLabel(ball, feed)}</h3>
+                            <small className="deliveryNames">
                               {ball.bowler} to {ball.batsman}
                             </small>
-                          </h3>
-                          <p>{ball.commentary}</p>
-                          <small>
-                            {ball.commentarySource === "ai"
-                              ? ball.reusedPhrase
-                                ? "AI commentary · reused phrasing"
-                                : "AI commentary"
-                              : "Score commentary"}
-                          </small>
+                            <p>{ballCommentary(ball)}</p>
+                          </div>
                         </div>
+                      );
+                    })}
+                    {hasOlderHistory && (
+                      <div
+                        className="feedSentinel"
+                        ref={feedSentinelRef}
+                        role="status"
+                      >
+                        {loadingOlder
+                          ? "Loading earlier deliveries…"
+                          : historyError && (
+                              <>
+                                <span role="alert">{historyError}</span>
+                                <button onClick={() => void loadOlder()}>
+                                  Retry
+                                </button>
+                              </>
+                            )}
                       </div>
-                    ))}
+                    )}
+                  </div>
                 </>
               )}
               {(tab === 1 || tab === 2) && (
@@ -585,7 +748,7 @@ function Match() {
                 <div>
                   <Prediction />
                 </div>
-                <section className="panel chat">
+                <section className="panel chat lilac">
                   <div className="row">
                     <h3>Ask the Match</h3>
                     <a href="#fans">Fan chat</a>
