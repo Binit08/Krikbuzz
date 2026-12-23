@@ -25,6 +25,10 @@ export const authSchema = `
 const derive = promisify(scrypt);
 const digest = (token) => createHash("sha256").update(token).digest("hex");
 const dummy = "00".repeat(16) + ":" + "00".repeat(64);
+export const demoJudgeCredentials = {
+  email: "judge@krikbuzz.invalid",
+  password: "KrikbuzzJudge2026",
+};
 
 function publicUser({ id, email, name, role }) {
   return { id, email, name, role };
@@ -32,6 +36,21 @@ function publicUser({ id, email, name, role }) {
 
 async function passwordHash(password, salt) {
   return derive(password, salt, 64);
+}
+
+export async function provisionDemoJudge(pool) {
+  const salt = randomBytes(16).toString("hex");
+  const password =
+    salt +
+    ":" +
+    (await passwordHash(demoJudgeCredentials.password, salt)).toString("hex");
+  await pool.query(
+    `INSERT INTO users(email, name, password, role)
+     VALUES ($1, 'Demo Judge', $2, 'admin')
+     ON CONFLICT (email) DO UPDATE SET
+       name=excluded.name, password=excluded.password, role='admin'`,
+    [demoJudgeCredentials.email, password],
+  );
 }
 
 function bearer(request) {

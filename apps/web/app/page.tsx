@@ -21,6 +21,7 @@ import {
   Play,
   Square,
   AudioLines,
+  Shield,
   Target,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ const menu = {
   Ask: MessageSquare,
   Fans: Users,
   Me: User,
+  "Admin login": Shield,
 };
 const tabs = ["Live Match", "Scorecard", "Player Stats", "Predictions"];
 function Score() {
@@ -383,9 +385,11 @@ function Match() {
               aria-current={
                 name ===
                 (view
-                  ? view === "ask" || view === "voice"
-                    ? "Ask"
-                    : "Me"
+                  ? view === "judge-login"
+                    ? "Admin login"
+                    : view === "ask" || view === "voice"
+                      ? "Ask"
+                      : "Me"
                   : tab === 4
                     ? "Home"
                     : tab === 3
@@ -394,7 +398,10 @@ function Match() {
                   ? "page"
                   : undefined
               }
-              onClick={() => open(name)}
+              aria-label={name === "Admin login" ? "Judge/Admin login" : name}
+              onClick={() =>
+                open(name === "Admin login" ? "judge-login" : name)
+              }
             >
               <Icon size={20} />
               {name}

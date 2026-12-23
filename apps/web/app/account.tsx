@@ -18,6 +18,9 @@ export function Account({ view }: { view: View }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const signup = view === "signup";
+  const judgeLogin = view === "judge-login";
+  const demoJudgeEmail = "judge@krikbuzz.invalid";
+  const demoJudgePassword = "KrikbuzzJudge2026";
 
   const userId = user?.id;
   useEffect(() => {
@@ -115,15 +118,19 @@ export function Account({ view }: { view: View }) {
           setPending(true);
           setError("");
           try {
-            signIn(
-              await requestJson<{ token: string; user: User }>(
-                "/api/auth/" + view,
-                {
-                  method: "POST",
-                  body: JSON.stringify(data),
-                },
-              ),
+            const session = await requestJson<{ token: string; user: User }>(
+              "/api/auth/" + (judgeLogin ? "login" : view),
+              {
+                method: "POST",
+                body: JSON.stringify(data),
+              },
             );
+            if (judgeLogin && session.user.role !== "admin")
+              throw new Error(
+                "This account does not have administrator access.",
+              );
+            signIn(session);
+            if (judgeLogin) location.hash = "admin";
           } catch (error) {
             setError(
               error instanceof Error ? error.message : "Could not sign in.",
@@ -133,6 +140,18 @@ export function Account({ view }: { view: View }) {
           }
         }}
       >
+        {judgeLogin && (
+          <div className="tile peach">
+            <strong>Public demo judge login</strong>
+            <p>Anyone can use this account to control the simulated match.</p>
+            <p>
+              <b>Email:</b> <code>{demoJudgeEmail}</code>
+            </p>
+            <p>
+              <b>Password:</b> <code>{demoJudgePassword}</code>
+            </p>
+          </div>
+        )}
         {signup && (
           <label>
             Display name
@@ -177,9 +196,15 @@ export function Account({ view }: { view: View }) {
         <button className="primary" disabled={pending}>
           {pending ? "Please wait…" : titles[view]}
         </button>
-        <a href={signup ? "#login" : "#signup"}>
-          {signup ? "Already registered? Log in" : "New fan? Create an account"}
-        </a>
+        {judgeLogin ? (
+          <a href="#login">Fan login</a>
+        ) : (
+          <a href={signup ? "#login" : "#signup"}>
+            {signup
+              ? "Already registered? Log in"
+              : "New fan? Create an account"}
+          </a>
+        )}
       </form>
       <section className="tile green">
         <Trophy size={44} />

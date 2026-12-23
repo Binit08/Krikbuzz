@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 export const titles = {
   me: "My profile",
   login: "Log in",
+  "judge-login": "Judge/Admin login",
   signup: "Create account",
   settings: "Settings",
   achievements: "Achievements",

@@ -18,6 +18,15 @@ The example connection strings match Compose. For existing services, set `DATABA
 
 To grant admin access to a known account, run `npm run grant-admin -- fan@example.com` from `apps/web` with access to the database. Registration does not control roles.
 
+### Public demo judge login
+
+The Judge/Admin login screen and the server both provide this shared demo account:
+
+- Email: `judge@krikbuzz.invalid`
+- Password: `KrikbuzzJudge2026`
+
+Anyone can use this account to view admin diagnostics and pause, resume, or step the simulated match. It is intentionally public and must not be used for access to sensitive data or real systems.
+
 Run `npm run build && npm start` to test the production build and service worker. The root Dockerfile provides the same setup for Railway. Set `TRUST_PROXY=1` only behind a proxy that appends the client address to `X-Forwarded-For`. Optionally set `TRUSTED_PROXY_IPS` to a comma-separated exact allowlist of trusted proxy addresses.
 
 ## Gemini and notifications

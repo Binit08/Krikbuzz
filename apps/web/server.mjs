@@ -22,7 +22,11 @@ import {
   processSummary,
   summarySchema,
 } from "./server/summaries.mjs";
-import { authSchema, expireCredentials } from "./server/auth.mjs";
+import {
+  authSchema,
+  expireCredentials,
+  provisionDemoJudge,
+} from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
 import { radioSchema } from "./server/radio.mjs";
@@ -50,6 +54,7 @@ await migrate(
     adminSchema +
     budgetSchema,
 );
+await provisionDemoJudge(pool);
 await initialiseMatch(pool);
 await app.prepare();
 const handle = app.getRequestHandler();

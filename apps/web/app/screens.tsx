@@ -57,6 +57,7 @@ export function Home({ watch }: { watch: () => void }) {
           Watch live <ArrowUpRight />
         </button>
       </section>
+      <Links to={["judge-login"]} />
       <Links to={["history", "leaderboard", "radio", "rewind"]} />
       <div className="homeSections">
         <section>

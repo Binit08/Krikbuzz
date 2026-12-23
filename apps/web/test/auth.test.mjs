@@ -4,7 +4,12 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { database, migrate } from "../server/db.mjs";
-import { authSchema, requireUser } from "../server/auth.mjs";
+import {
+  authSchema,
+  demoJudgeCredentials,
+  provisionDemoJudge,
+  requireUser,
+} from "../server/auth.mjs";
 import { api } from "../server/api.mjs";
 
 test(
@@ -23,6 +28,7 @@ test(
       await owner.end();
     });
     await migrate(pool, authSchema);
+    await provisionDemoJudge(pool);
     const dispatch = api(pool);
     const server = createServer((request, response) =>
       dispatch(request, response, new URL(request.url, "http://localhost")),
@@ -44,6 +50,18 @@ test(
       status: "ok",
     });
     assert.equal((await call("/api/me")).status, 401);
+    const judgeLogin = await call(
+      "/api/auth/login",
+      demoJudgeCredentials,
+    );
+    assert.equal(judgeLogin.status, 200);
+    const { token: judgeToken, user: judgeUser } = await judgeLogin.json();
+    assert.equal(judgeUser.role, "admin");
+    await requireUser(
+      pool,
+      { headers: { authorization: "Bearer " + judgeToken } },
+      "admin",
+    );
     const identity = {
       email: randomUUID() + "@example.test",
       name: "Test fan",

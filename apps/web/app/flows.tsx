@@ -13,6 +13,8 @@ function Screen({ view }: { view: View }) {
     case "login":
     case "me":
       return <Account view={view} />;
+    case "judge-login":
+      return <Account view={view} />;
     case "picks":
     case "leaderboard":
     case "achievements":
