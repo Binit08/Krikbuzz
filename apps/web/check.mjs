@@ -83,6 +83,14 @@ try {
     .getByText("Message blocked. Please rephrase.", { exact: true })
     .waitFor();
   await go("ask", ".flow[data-view=ask]");
+  await page.getByText("More scorecard questions").click();
+  await page
+    .getByRole("button", { name: "How many runs has Virat Kohli scored?" })
+    .click();
+  await page
+    .locator("section[aria-live] p")
+    .filter({ hasText: "Virat Kohli has" })
+    .waitFor();
   await page.getByRole("button", { name: "Who is the top scorer?" }).click();
   await page.getByRole("link", { name: "View Scorecard" }).waitFor();
   await page.getByRole("link", { name: "View Scorecard" }).click();

@@ -1,3 +1,4 @@
+import { normalize, needsHistory, scorecardAnswer } from "./questions.mjs";
 import { getSummary } from "./summaries.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
 import { requireUser } from "./auth.mjs";
@@ -64,23 +65,20 @@ export async function processCommentary(pool, metrics) {
 const known = [
   [
     "rate",
-    /^(?:what(?: run| scoring)? rate (?:do|does|must|is)|how fast (?:do|does|must)|what(?:'s| is) (?:the )?required run rate|required run rate|rrr\b)/i,
+    /^(?:(?:what(?:'s| is) (?:the )?)?required (?:run )?rate|rrr|what (?:run |scoring )?rate (?:do|does|must) (?:they|we|the chasing team) (?:need|score at)|how fast (?:do|must) (?:we|they) (?:score|bat))$/i,
   ],
   [
     "leader",
-    /^(?:who (?:is|was|has) (?:the )?(?:top|leading|most|highest|scored)|top scorer|leading scorer)/i,
+    /^(?:(?:who(?:'s| is| was) (?:the )?)?(?:(?:top|leading|highest(?: run)?) (?:scorer|run getter)|highest scoring batter)|who (?:has )?scored (?:the )?most runs)(?: (?:in|of) (?:this|the) match)?$/i,
   ],
   [
     "score",
-    /^(?:what(?:'s| is) (?:the )?(?:current )?(?:score|target)|how many runs (?:are needed|do|does)|score\b|target\b)/i,
+    /^(?:(?:what(?:'s| is) (?:the )?)?(?:current )?(?:score|target)(?: (?:now|right now))?|how many runs (?:are (?:needed|required)|(?:do|does) (?:we|they|the chasing team) need)(?: to win)?)$/i,
   ],
-  [
-    "last",
-    /^(?:what happened (?:on|in) (?:the )?last (?:ball|delivery)|last ball)/i,
-  ],
+  ["last", /^(?:what happened (?:on|in) (?:the )?)?last (?:ball|delivery)$/i],
 ];
 
-export function groundedAnswer(question, match, latest) {
+export function groundedAnswer(question, match, latest, history = []) {
   const refusal = {
     answer:
       "I can only answer questions supported by this match’s scorecard and recorded deliveries.",
@@ -93,7 +91,10 @@ export function groundedAnswer(question, match, latest) {
   )
     return refusal;
   const inn = match.innings.at(-1);
-  const selected = known.find(([, pattern]) => pattern.test(question))?.[0];
+  const normalized = normalize(question);
+  const calculated = scorecardAnswer(normalized, match, history);
+  if (calculated) return calculated;
+  const selected = known.find(([, pattern]) => pattern.test(normalized))?.[0];
   const card = [{ label: "Scorecard", href: "#scorecard" }];
   if (selected === "rate") {
     if (match.needed === null)
@@ -215,11 +216,21 @@ export async function matchToolsRoute(pool, request, response, url) {
   if (resource === "ask" && request.method === "POST") {
     await requireUser(pool, request);
     const { question } = await readJson(request);
+    const clean = string(question, 250);
+    const history = needsHistory(clean)
+      ? await getBalls(
+          pool,
+          id,
+          row.seq - match.innings.at(-1).deliveries,
+          match.innings.at(-1).deliveries,
+          row.seq,
+        )
+      : [];
     const last = row.seq
       ? (await getBalls(pool, id, row.seq - 1, 1, row.seq))[0]
       : null;
     const inMatch = last?.cycle === match.cycle ? last : null;
-    json(response, groundedAnswer(string(question, 250), match, inMatch));
+    json(response, groundedAnswer(clean, match, inMatch, history));
   } else if (resource === "summary" && request.method === "GET") {
     const position = url.searchParams.has("innings")
       ? cursor(url.searchParams.get("innings"))

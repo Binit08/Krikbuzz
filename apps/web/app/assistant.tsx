@@ -61,7 +61,12 @@ export function Ask({
       set("Microphone unavailable. Check permission or use text.");
     r.onend = () => set((v) => (v === "Listening…" ? "" : v));
     set("Listening…");
-    r.start();
+    try {
+      r.start();
+    } catch {
+      rec.current = null;
+      set("Could not start the microphone. Type your question instead.");
+    }
   }
   async function ask(value: string) {
     if (!user) {
@@ -113,6 +118,7 @@ export function Ask({
           prompts.map((p) => (
             <button
               key={p}
+              disabled={!ready || pending || connection !== "Live"}
               onClick={() => {
                 edit(p);
                 void ask(p);
@@ -121,6 +127,37 @@ export function Ask({
               {p}
             </button>
           ))}
+        {!compact && (
+          <details>
+            <summary>More scorecard questions</summary>
+            {[
+              "What is the current partnership?",
+              "How many runs has Virat Kohli scored?",
+              "Who has the best bowling economy?",
+              "How many boundaries in the last five overs?",
+              "Which over was the most expensive?",
+              "How many runs came from extras?",
+              ...(match?.needed != null && !match.result && match.remaining >= 6
+                ? [
+                    "What if " +
+                      inn?.batting.name +
+                      " scores 15 runs in the next over?",
+                  ]
+                : []),
+            ].map((p) => (
+              <button
+                key={p}
+                disabled={!ready || pending || connection !== "Live"}
+                onClick={() => {
+                  edit(p);
+                  void ask(p);
+                }}
+              >
+                {p}
+              </button>
+            ))}
+          </details>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
