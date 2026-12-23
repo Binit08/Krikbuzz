@@ -4,7 +4,10 @@ import "@fontsource/dm-sans/latin-400.css";
 import "@fontsource/dm-sans/latin-700.css";
 import "./style.css";
 
-export const metadata = { title: "Krikbuzz Live · India vs Australia" };
+export const metadata = {
+  icons: { apple: "/icon-192.png" },
+  title: "Krikbuzz Live · India vs Australia",
+};
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

@@ -15,7 +15,7 @@ type Listener = {
   start: () => void;
   abort: () => void;
   onresult: (e: { results: { transcript: string }[][] }) => void;
-  onerror: () => void;
+  onerror: (event: { error: string }) => void;
   onend: () => void;
 };
 export function Ask({
@@ -34,7 +34,14 @@ export function Ask({
     [status, set] = useState("");
   const rec = useRef<Listener | null>(null);
   const { speak, state } = useSpeech();
-  useEffect(() => () => rec.current?.abort(), []);
+  useEffect(
+    () => () => {
+      const listener = rec.current;
+      rec.current = null;
+      listener?.abort();
+    },
+    [],
+  );
   function listen() {
     const w = window as Window & {
       SpeechRecognition?: new () => Listener;
@@ -46,7 +53,9 @@ export function Ask({
       return;
     }
     if (status === "Listening…") {
-      rec.current?.abort();
+      const listener = rec.current;
+      rec.current = null;
+      listener?.abort();
       set("");
       return;
     }
@@ -54,12 +63,29 @@ export function Ask({
     rec.current = r;
     r.lang = "en-IN";
     r.onresult = (e) => {
-      edit(e.results[0][0].transcript);
+      if (rec.current !== r) return;
+      const text = e.results[0]?.[0]?.transcript?.trim();
+      if (!text) return set("No speech detected. Try again or type below.");
+      edit(text.slice(0, 250));
       set("Check your transcript before asking.");
     };
-    r.onerror = () =>
-      set("Microphone unavailable. Check permission or use text.");
-    r.onend = () => set((v) => (v === "Listening…" ? "" : v));
+    r.onerror = (event) => {
+      if (rec.current !== r) return;
+      set(
+        event.error === "no-speech"
+          ? "No speech detected. Try again or type below."
+          : event.error === "network"
+            ? "Voice recognition lost connection. Try again or type below."
+            : "Microphone unavailable. Check permission or use text.",
+      );
+    };
+    r.onend = () => {
+      if (rec.current !== r) return;
+      rec.current = null;
+      set((v) =>
+        v === "Listening…" ? "No speech detected. Try again or type below." : v,
+      );
+    };
     set("Listening…");
     try {
       r.start();

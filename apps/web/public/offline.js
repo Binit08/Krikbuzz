@@ -1,5 +1,11 @@
 // Keep only the public, static demo and its immutable build assets.
-const version = "krikbuzz-shell-v2";
+const version = "krikbuzz-shell-v4";
+const publicFiles = [
+  "/cricket.svg",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/manifest.webmanifest",
+];
 self.addEventListener("install", (event) =>
   event.waitUntil(
     (async () => {
@@ -13,14 +19,22 @@ self.addEventListener("install", (event) =>
           (m) => m[1],
         ),
       );
-      await cache.addAll([...assets, "/cricket.svg"]);
+      await cache.addAll([...assets, ...publicFiles]);
       await cache.put("/", response);
       await self.skipWaiting();
     })(),
   ),
 );
 self.addEventListener("activate", (event) =>
-  event.waitUntil(self.clients.claim()),
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) {
+        if (key.startsWith("krikbuzz-shell-") && key !== version)
+          await caches.delete(key);
+      }
+      await self.clients.claim();
+    })(),
+  ),
 );
 self.addEventListener("fetch", (event) => {
   const req = event.request,
@@ -30,13 +44,22 @@ self.addEventListener("fetch", (event) => {
   if (!(
     shell ||
     url.pathname.startsWith("/_next/static/") ||
-    url.pathname === "/cricket.svg"
+    publicFiles.includes(url.pathname)
   ))
     return;
   event.respondWith(
-    fetch(req).catch(
-      async () => (await caches.match(shell ? "/" : req)) || Response.error(),
-    ),
+    (async () => {
+      const cache = await caches.open(version);
+      const saved = await cache.match(shell ? "/" : req);
+      if (saved && !shell) return saved;
+      try {
+        const response = await fetch(req);
+        if (saved && response.status >= 500) return saved;
+        return response;
+      } catch {
+        return saved || Response.error();
+      }
+    })(),
   );
 });
 self.addEventListener("push", (event) => {
@@ -47,6 +70,7 @@ self.addEventListener("push", (event) => {
       body,
       data: { url },
       tag: url,
+      icon: "/icon-192.png",
     }),
   );
 });

@@ -50,6 +50,12 @@ export function Alerts() {
     setPending(true);
     setNotice("");
     try {
+      // Keep the permission prompt in the user gesture, before any asynchronous lookup.
+      if (!active && Notification.permission !== "granted") {
+        const value = await Notification.requestPermission();
+        setPermission(value);
+        if (value !== "granted") return;
+      }
       const registration = await navigator.serviceWorker.getRegistration();
       if (!registration?.active || !publicKey)
         throw new Error("Push is unavailable here.");
@@ -63,9 +69,6 @@ export function Alerts() {
         setActive(false);
         return;
       }
-      const value = await Notification.requestPermission();
-      setPermission(value);
-      if (value !== "granted") return;
       const encoded = publicKey.replace(/-/g, "+").replace(/_/g, "/");
       const key = Uint8Array.from(atob(encoded), (character) =>
         character.charCodeAt(0),
@@ -101,7 +104,7 @@ export function Alerts() {
         <h2>Wicket alerts</h2>
         <p>
           {permission === "unsupported"
-            ? "This browser does not support push alerts."
+            ? "On iPhone or iPad, add Krikbuzz to your Home Screen and open it there. Otherwise use a browser with Web Push."
             : permission === "denied"
               ? "Notifications are blocked. Check your browser settings."
               : publicKey === null

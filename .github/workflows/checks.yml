@@ -52,3 +52,4 @@ jobs:
           curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:3103/api/health
           node check-live.mjs
           node check.mjs
+          node check-pwa.mjs
