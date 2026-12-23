@@ -44,4 +44,19 @@ Session tokens are opaque, stored as digests, expire in seven days, and can be r
 
 Next.js and the Node HTTP server share a deployment and origin. The application has SQL-backed work leases, PostgreSQL notifications and optional Redis hints. It uses one simulator match and a rolling audio cache. Opt-in Radio requests share one database-leased audio asset per language and delivery. The streaming endpoint supports HTTP byte ranges, and the browser falls back to device speech. The simulator and these playback mechanisms can be verified locally.
 
-The ground-truth cricket model covers the simulator’s T20 delivery types. Rain rules, substitutions, third-umpire reversals and licensed feeds would require provider-specific normalization and corrections. The analytics probability is an illustrative estimate. Browser offline mode uses the last public snapshot. Large historical sequences should use bounded continuation in clients and merit an archival policy before sustained production traffic.
+The ground-truth cricket model covers the simulator’s T20 delivery types. Rain rules, substitutions, third-umpire reversals and licensed feeds would require provider-specific normalization and corrections. The analytics probability is an illustrative estimate. Browser offline mode uses the last public snapshot. HTTP delivery history streams the original JSON shape in batches of 500 through a fixed sequence. WebSockets separate live viewers from clients more than 250 deliveries behind. An archival policy is still needed for long-running deployments.
+
+## Scheduling and AI usage
+
+After each delivery the simulator schedules its next transaction near the 2.8-second deadline. The database lock and database clock still decide which replica can advance. A losing replica waits for the remaining interval. Paused matches are checked every half-second. The writing worker wakes on delivery and checks for retries every five seconds.
+
+When viewer gating is enabled, a connected local socket or a positive client count in a replica heartbeat from the past 15 seconds qualifies. The viewer check only affects background AI work. Each configured feature reserves an attempt with an atomic PostgreSQL upsert keyed by UTC day and feature. In per-delivery mode the queue checks the commentary allowance before insertion. In reuse mode, the worker checks cached outcomes before reserving a new attempt. A daily limit applies to attempts across all users of a database. A provider outage or exhausted moderation allowance leaves messages unpublished.
+
+
+## Evidence and moderation
+
+The answer service normalizes questions and maps supported wording to fixed calculations. It resolves player names against the two current lineups and asks for a full name when a surname matches twice. Recent-over calculations read the current innings through the sequence in the selected snapshot. They ignore partial overs and require six legal balls per completed over. The response includes links to the first and last deliveries of the range.
+
+Reusable commentary is keyed by batter runs, total runs, extras, dismissal and free-hit status. The writer receives those fields alone. The app checks figures, requests a second model review and only then stores the phrase. Current names and scores come from the delivery. The model can still make language errors. Score-based commentary remains available while verification is pending or fails.
+
+Chat and reactions have separate ten-second limits under the same user lock. A rejected message never enters chat history. Workers clean expired sessions, rate-limit rows and stale instance metrics every 15 minutes. Predictions for one over settle in a single update. The ranking view ignores old ledger rows associated with void overs.
