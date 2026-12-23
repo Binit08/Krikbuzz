@@ -351,6 +351,12 @@ function Match() {
   }
   return (
     <>
+      <button
+        className="skipMatch"
+        onClick={() => document.querySelector("main")?.focus()}
+      >
+        Skip to content
+      </button>
       <header>
         <button
           className="back"
@@ -370,7 +376,7 @@ function Match() {
             />
           </svg>
         </button>
-        <nav>
+        <nav aria-label="Main">
           {Object.entries(menu).map(([name, Icon]) => (
             <button
               key={name}
@@ -424,7 +430,7 @@ function Match() {
       ) : tab === 4 ? (
         <Home watch={() => open("Live")} />
       ) : (
-        <main>
+        <main tabIndex={-1}>
           {tab === 0 ? (
             <Score />
           ) : (

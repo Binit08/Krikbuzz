@@ -33,6 +33,8 @@ button {
 button:disabled {
   cursor: default;
 }
+a:focus-visible,
+summary:focus-visible,
 button:focus-visible,
 input:focus-visible {
   outline: 3px solid #6452bc;
@@ -679,4 +681,17 @@ dialog p {
   .radio .row {
     gap: 8px;
   }
+}
+
+.skipMatch {
+  position: fixed;
+  z-index: 100;
+  left: 1rem;
+  top: 1rem;
+  padding: .75rem 1rem;
+  background: var(--ink);
+  color: white;
+}
+.skipMatch:not(:focus) {
+  transform: translateY(-200%);
 }

@@ -24,9 +24,23 @@ try {
       () => document.querySelector("header .status")?.textContent === "Live",
     );
   }
-  await page.goto(origin);
+  const initial = await page.goto(origin);
+  assert.equal(initial.headers()["x-frame-options"], "DENY");
+  assert.match(
+    initial.headers()["content-security-policy"],
+    /frame-ancestors 'none'/,
+  );
   await live();
   await page.locator(".delivery").first().waitFor();
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page
+      .locator(".skipMatch")
+      .evaluate((element) => element === document.activeElement),
+    true,
+  );
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.tagName === "MAIN");
   assert.match(
     await page.locator(".score h1").innerText(),
     /(?:AUS|IND) \d+\/\d+/,

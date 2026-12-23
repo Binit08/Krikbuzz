@@ -27,7 +27,7 @@ export function Home({ watch }: { watch: () => void }) {
   }, [match?.cycle, match?.result]);
 
   return (
-    <main className="discovery">
+    <main tabIndex={-1} className="discovery">
       <p>
         <b>Hello, cricket fan!</b> · Demo series
       </p>

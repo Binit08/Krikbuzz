@@ -42,7 +42,7 @@ function Screen({ view }: { view: View }) {
 }
 export function Flow({ view }: { view: View }) {
   return (
-    <main className="flow" data-view={view}>
+    <main tabIndex={-1} className="flow" data-view={view}>
       <div className="flowTitle">
         <small>India vs Australia · Demo</small>
         <h1>{titles[view]}</h1>
