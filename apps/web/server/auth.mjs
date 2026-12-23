@@ -14,9 +14,11 @@ export const authSchema = `
     expires_at timestamptz NOT NULL DEFAULT now() + interval '7 days'
   );
   CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS session_owner ON sessions(user_id);
   CREATE TABLE IF NOT EXISTS auth_limits (
     source text PRIMARY KEY, attempts integer NOT NULL, deadline timestamptz NOT NULL
   );
+  CREATE INDEX IF NOT EXISTS auth_limit_expiry ON auth_limits(deadline);
 `;
 
 const derive = promisify(scrypt);
@@ -106,6 +108,7 @@ export async function authRoute(pool, request, response, path) {
   const password = body.password;
   if (
     typeof password !== "string" ||
+    !password.isWellFormed() ||
     password.length < 8 ||
     password.length > 128
   )
@@ -144,4 +147,15 @@ export async function authRoute(pool, request, response, path) {
     json(response, await issue(pool, user));
   }
   return true;
+}
+
+export async function expireCredentials(pool) {
+  await pool.query("DELETE FROM sessions WHERE expires_at <= now()");
+  await pool.query("DELETE FROM auth_limits WHERE deadline <= now()");
+  await pool.query(
+    "DELETE FROM chat_limits WHERE at <= now()-interval '10 seconds'",
+  );
+  await pool.query(
+    "DELETE FROM service_metrics WHERE at <= now()-interval '1 day'",
+  );
 }

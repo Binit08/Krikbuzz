@@ -147,7 +147,16 @@ try {
   await page
     .getByRole("heading", { name: "Browser Fan", exact: true })
     .waitFor();
+  await page.route("**/api/auth/logout", (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable" } }),
+  );
   await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByText(/Signed out on this device/).waitFor();
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("kb:session") === null),
+    true,
+  );
+  await page.unroute("**/api/auth/logout");
   await go("admin", views.admin);
   await page
     .getByText("Administrator access required.", { exact: true })

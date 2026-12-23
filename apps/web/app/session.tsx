@@ -40,7 +40,13 @@ export async function requestJson<T>(
   const headers = new Headers(init.headers);
   if (init.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
-  const response = await fetch(path, { ...init, headers, cache: "no-store" });
+  const response = await fetch(path, {
+    ...init,
+    headers,
+    cache: "no-store",
+    mode: "same-origin",
+    redirect: "error",
+  });
   const body = await response.json();
   if (!response.ok)
     throw new ApiError(response.status, body.error || "Request failed.");
@@ -61,10 +67,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     requestJson<{ user: User }>("/api/me", { signal: controller.signal }, token)
-      .then(({ user }) => setSession({ token, user }))
+      .then(({ user }) => {
+        if (
+          !controller.signal.aborted &&
+          sessionStorage.getItem(storageKey) === token
+        )
+          setSession({ token, user });
+      })
       .catch((error) => {
-        if (error instanceof ApiError && error.status === 401)
-          sessionStorage.removeItem(storageKey);
+        if (
+          error instanceof ApiError &&
+          error.status === 401 &&
+          sessionStorage.getItem(storageKey) === token
+        )
+          clear();
       })
       .finally(() => {
         if (!controller.signal.aborted) setReady(true);
@@ -73,6 +89,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   function clear() {
+    sessionStorage.removeItem("kb:ask-draft");
+    sessionStorage.removeItem("kb:prediction-draft");
+    sessionStorage.removeItem(destinationKey);
     sessionStorage.removeItem(storageKey);
     setSession(null);
   }
@@ -87,7 +106,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       return await requestJson<T>(path, init, session?.token);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401 && session) {
+      if (
+        error instanceof ApiError &&
+        error.status === 401 &&
+        session &&
+        sessionStorage.getItem(storageKey) === session.token
+      ) {
         clear();
         gate(location.hash.slice(1) || "live");
       }
@@ -105,9 +129,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
-    if (session)
-      await requestJson("/api/auth/logout", { method: "POST" }, session.token);
     clear();
+    if (!session) return;
+    try {
+      await requestJson(
+        "/api/auth/logout",
+        { method: "POST", signal: AbortSignal.timeout(8000), keepalive: true },
+        session.token,
+      );
+    } catch {
+      throw new Error(
+        "Signed out on this device. Server sign-out could not be confirmed.",
+      );
+    }
   }
 
   return (

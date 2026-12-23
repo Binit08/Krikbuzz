@@ -11,8 +11,17 @@ test(
   "health, signup, login, user roles and logout",
   { skip: !process.env.TEST_DATABASE_URL },
   async (t) => {
-    const pool = database(process.env.TEST_DATABASE_URL);
-    t.after(() => pool.end());
+    const url = new URL(process.env.TEST_DATABASE_URL);
+    const owner = database(url.toString());
+    const schema = "auth_" + randomUUID().replaceAll("-", "");
+    await owner.query("CREATE SCHEMA " + schema);
+    url.searchParams.set("options", "-c search_path=" + schema);
+    const pool = database(url.toString());
+    t.after(async () => {
+      await pool.end();
+      await owner.query("DROP SCHEMA " + schema + " CASCADE");
+      await owner.end();
+    });
     await migrate(pool, authSchema);
     const dispatch = api(pool);
     const server = createServer((request, response) =>
@@ -82,6 +91,17 @@ test(
     assert.equal((await call("/api/me", undefined, secondToken)).status, 401);
     assert.equal((await call("/api/auth/logout", {}, token)).status, 200);
     assert.equal((await call("/api/me", undefined, token)).status, 401);
+    for (let i = 0; i < 11; i++)
+      assert.equal(
+        (
+          await call("/api/auth/login", {
+            ...identity,
+            password: "invalid-password",
+          })
+        ).status,
+        401,
+      );
+    assert.equal((await call("/api/auth/login", identity)).status, 429);
     await pool.query("DELETE FROM users WHERE id = $1", [user.id]);
   },
 );

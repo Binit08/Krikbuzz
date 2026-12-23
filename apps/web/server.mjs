@@ -20,7 +20,7 @@ import {
   processSummary,
   summarySchema,
 } from "./server/summaries.mjs";
-import { authSchema } from "./server/auth.mjs";
+import { authSchema, expireCredentials } from "./server/auth.mjs";
 import { advance, initialiseMatch, matchSchema } from "./server/matches.mjs";
 import { predictionSchema, settlePredictions } from "./server/predictions.mjs";
 import { radioSchema } from "./server/radio.mjs";
@@ -138,6 +138,13 @@ function recordMetrics() {
   );
 }
 recordMetrics();
+setInterval(
+  () =>
+    void expireCredentials(pool).catch(() =>
+      console.error("Could not clear expired records"),
+    ),
+  15 * 60 * 1000,
+).unref();
 setInterval(recordMetrics, 5000).unref();
 server.listen(port, hostname, () =>
   console.log(`Krikbuzz listening on ${hostname}:${port}`),
