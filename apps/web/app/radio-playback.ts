@@ -1,24 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestJson } from "./session";
 import type { Ball } from "./live";
-import { useSpeech } from "./speech";
+import { spokenCommentary } from "../shared/commentary.mjs";
 
 export function radioCaption(ball: Ball, language: string) {
-  if (language === "0") return ball.commentary;
-  if (language === "1") {
-    const event = ball.wicket
-      ? "विकेट।"
-      : ball.runs
-        ? ball.runs + " रन।"
-        : "कोई रन नहीं।";
-    return ball.bowler + " की गेंद, " + ball.batsman + " के लिए। " + event;
-  }
-  return (
-    ball.bowler +
-    " ki ball, " +
-    ball.batsman +
-    " ke liye. " +
-    (ball.wicket ? "Wicket." : ball.runs ? ball.runs + " runs." : "Dot ball.")
+  return spokenCommentary(
+    ball,
+    ["en", "hi", "hinglish"][Number(language)] ?? "en",
   );
 }
 
@@ -27,8 +15,9 @@ export function useRadioPlayback(volume: number, enabled = true) {
   const canStream = useRef(false);
   const version = useRef(0);
   const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [clip, setClip] = useState<"buffering" | "playing" | "">("");
-  const { play: speak, stop: stopSpeech, state: speech } = useSpeech();
+  const [clip, setClip] = useState<
+    "buffering" | "playing" | "unavailable" | ""
+  >("");
 
   useEffect(() => {
     if (!enabled) return;
@@ -62,20 +51,13 @@ export function useRadioPlayback(volume: number, enabled = true) {
   const stop = useCallback(() => {
     cancelClip();
     setClip("");
-    stopSpeech();
-  }, [cancelClip, stopSpeech]);
+  }, [cancelClip]);
 
   const play = useCallback(
     (ball: Ball, language: string) => {
       stop();
-      const fallback = () =>
-        speak(
-          radioCaption(ball, language),
-          language === "1" ? "hi-IN" : "en-IN",
-          volume,
-        );
       if (!canStream.current || !navigator.onLine) {
-        fallback();
+        setClip("unavailable");
         return;
       }
       const player = (audio.current ??= new Audio());
@@ -86,8 +68,7 @@ export function useRadioPlayback(volume: number, enabled = true) {
       const fail = () => {
         if (run !== version.current) return;
         cancelClip();
-        setClip("");
-        fallback();
+        setClip("unavailable");
       };
       player.onplaying = () => {
         if (run !== version.current) return;
@@ -105,20 +86,20 @@ export function useRadioPlayback(volume: number, enabled = true) {
       timeout.current = setTimeout(fail, 10500);
       void player.play().catch(fail);
     },
-    [cancelClip, speak, stop, volume],
+    [cancelClip, stop, volume],
   );
 
   return {
     play,
     stop,
-    active: !!clip || speech === "Playing",
+    active: !!clip,
     label:
       clip === "buffering"
         ? "Buffering audio clip…"
         : clip === "playing"
           ? "Streaming commentary"
-          : speech === "Playing"
-            ? "Browser narration"
-            : speech,
+          : clip === "unavailable"
+            ? "Gemini voice unavailable"
+            : "",
   };
 }

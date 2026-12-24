@@ -407,6 +407,28 @@ mark {
 .radio .row > svg {
   margin-left: auto;
 }
+.radio .language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #ffffff70;
+  font-size: 14px;
+  font-weight: 700;
+}
+.radio .language select {
+  min-width: 0;
+  max-width: 58%;
+  padding: 6px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
 .radio p,
 .chat p {
   background: #ffffff70;
@@ -773,6 +795,15 @@ dialog p {
   }
   .radio small {
     font-size: 10px;
+  }
+  .radio .language {
+    margin-top: 10px;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .radio .language select {
+    max-width: 62%;
+    font-size: 12px;
   }
   .delivery {
     font-size: 15px;

@@ -30,8 +30,15 @@ support and permissions; text input remains available.
 
 Radio plays commentary for the latest delivery, with English, Hindi, and
 Hinglish choices and a saved volume preference. If Gemini TTS is configured,
-the server generates shared WAV clips and caches them for reuse. The browser
-falls back to device speech if a clip cannot be generated or played.
+the server generates shared WAV clips and caches them for reuse. Radio does
+not fall back to browser speech; unavailable Gemini audio is reported to the
+viewer. Spoken commentary uses event-specific transcripts with player names
+and guides TTS toward a lively, conversational live-radio delivery with
+event-specific emphasis.
+
+The compact Radio card on the live screen also provides a language selector.
+Starting commentary keeps it on for incoming deliveries until it is stopped or
+the user navigates away from the live screen.
 
 Generated audio is limited to recent deliveries: new clips are generated only
 for the most recent seven deliveries, while cached clips may remain available
@@ -42,8 +49,8 @@ streaming.
 
 When the live connection recovers, the app records the missed sequence range.
 Rewind summarizes runs, wickets, fours, and sixes for that range, shows the
-most recent missed deliveries, and can read the recap aloud. Rewind does not
-change the match state.
+most recent missed deliveries, and can read a non-empty recap aloud using
+Gemini TTS. Browser speech is not used. Rewind does not change the match state.
 
 ## Innings summaries and commentary
 

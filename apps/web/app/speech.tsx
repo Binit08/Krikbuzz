@@ -24,6 +24,15 @@ export function useSpeech() {
     const utterance = new SpeechSynthesisUtterance(text);
     current.current = utterance;
     utterance.lang = lang;
+    const language = lang.toLowerCase().split("-")[0];
+    const voices = window.speechSynthesis.getVoices();
+    utterance.voice =
+      voices.find((voice) => voice.lang.toLowerCase() === lang.toLowerCase()) ??
+      voices.find((voice) =>
+        voice.lang.toLowerCase().startsWith(language + "-"),
+      ) ??
+      null;
+    utterance.rate = 0.96;
     utterance.volume = Math.min(1, Math.max(0, volume));
     const finish = (next: string) => {
       if (current.current !== utterance) return;

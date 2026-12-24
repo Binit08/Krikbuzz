@@ -8,7 +8,7 @@ import {
   rate,
   snapshot,
 } from "../server/cricket.mjs";
-import { ballCommentary } from "../shared/commentary.mjs";
+import { ballCommentary, spokenCommentary } from "../shared/commentary.mjs";
 
 function playing() {
   let state = match();
@@ -60,7 +60,7 @@ test("illegal deliveries are distinguished from the legal ball number", () => {
   assert.equal(legalWicket.delivery, "0.1");
 });
 
-test("fallback commentary uses concise extras notation and no player names", () => {
+test("fallback commentary uses names, varied phrasing and clear extras", () => {
   const ball = {
     bowler: "Adam Zampa",
     batsman: "Jasprit Bumrah",
@@ -70,23 +70,86 @@ test("fallback commentary uses concise extras notation and no player names", () 
     extra: "wide",
     wicket: null,
   };
-  assert.equal(fallbackCommentary(ball), "1 wide.");
-  assert.equal(fallbackCommentary({ ...ball, extra: "legBye" }), "1 leg bye.");
-  assert.equal(fallbackCommentary({ ...ball, extra: "bye" }), "1 bye.");
+  assert.equal(fallbackCommentary(ball), "Wide called; 1 run added.");
+  assert.equal(
+    fallbackCommentary({ ...ball, extra: "legBye" }),
+    "Adam Zampa to Jasprit Bumrah: 1 run in leg byes.",
+  );
+  assert.equal(
+    fallbackCommentary({ ...ball, extra: "bye" }),
+    "Adam Zampa to Jasprit Bumrah: 1 run in byes, none off the bat.",
+  );
+  const six = {
+    seq: 1,
+    bowler: "Josh Hazlewood",
+    batsman: "Suryakumar Yadav",
+    batRuns: 6,
+    runs: 6,
+    extraRuns: 0,
+    extra: null,
+    wicket: null,
+  };
+  assert.match(fallbackCommentary(six), /Suryakumar Yadav.*(?:six|boundary)/i);
+  assert.notEqual(
+    fallbackCommentary(six),
+    fallbackCommentary({ ...six, seq: 2 }),
+  );
 });
 
-test("legacy commentary falls back when it repeats names or wicket text", () => {
+test("generic cached commentary falls back to named delivery text", () => {
   const ball = {
+    seq: 1,
     bowler: "Marcus Stoinis",
     batsman: "Axar Patel",
     batRuns: 0,
     runs: 0,
+    extraRuns: 0,
     extra: null,
-    wicket: "bowled",
+    wicket: "run out",
     commentarySource: "ai",
-    commentary: "Wicket (bowled) Wicket (bowled)",
+    commentary: "The batter is run out for 0 runs.",
+    reusedPhrase: true,
   };
-  assert.equal(ballCommentary(ball), "Wicket (bowled).");
+  assert.equal(ballCommentary(ball), "A run-out sends Axar Patel back.");
+});
+
+test("verified AI commentary names the batter while avoiding generic placeholders", () => {
+  const ball = {
+    bowler: "Hugo Ward",
+    batsman: "Aarav Rao",
+    batRuns: 4,
+    runs: 4,
+    extra: null,
+    wicket: null,
+    commentarySource: "ai",
+    commentary: "Aarav Rao finds the boundary for four!",
+  };
+  assert.equal(ballCommentary(ball), ball.commentary);
+});
+
+test("spoken commentary uses natural event-specific lines in each language", () => {
+  const ball = {
+    seq: 1,
+    bowler: "Arshdeep Singh",
+    batsman: "Travis Head",
+    batRuns: 6,
+    runs: 6,
+    extraRuns: 0,
+    extra: null,
+    wicket: null,
+    commentarySource: "ai",
+    commentary: "The batter hit the delivery for 6 runs.",
+    reusedPhrase: true,
+  };
+  assert.equal(
+    spokenCommentary(ball, "en"),
+    "Six! Travis Head clears the boundary.",
+  );
+  assert.equal(spokenCommentary(ball, "hi"), "Travis Head का छक्का!");
+  assert.equal(
+    spokenCommentary(ball, "hinglish"),
+    "Six! Travis Head ne chhakka lagaya.",
+  );
 });
 
 test("completed overs, maidens, all out, chase, tie and restart", () => {

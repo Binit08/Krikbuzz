@@ -26,7 +26,7 @@ async function rewrite(facts, instruction, generate) {
       throw new Error("Generated line failed validation");
   }
   const review = await generate(
-    'Fact-check each proposed cricket line against the corresponding source. Approve only if it communicates the event or highlight and every assertion is directly supported. Reject new names, figures, directions, techniques, milestones, emotions, predictions and unsupported descriptions. Reply with JSON {"approved":true} or {"approved":false}.',
+    'Fact-check each proposed cricket line against the corresponding source. Approve only if it communicates the event or highlight and every assertion is directly supported. Reject names not present in the corresponding facts, unsupported figures, directions, techniques, milestones, emotions, predictions and descriptions. Reply with JSON {"approved":true} or {"approved":false}.',
     { facts, lines },
     { json: true, maxTokens: 100 },
   );
@@ -37,8 +37,14 @@ async function rewrite(facts, instruction, generate) {
 
 export async function writeCommentary(ball, generate = model) {
   const [line] = await rewrite(
-    [outcomeFacts(ball)],
-    "Write one short, standalone English sentence about this delivery's outcome. Do not use player names or describe shot placement or technique. Distinguish extras from runs off the bat. Use only digits for run counts.",
+    [
+      {
+        ...outcomeFacts(ball),
+        batter: ball.batsman ?? null,
+        bowler: ball.bowler ?? null,
+      },
+    ],
+    "Write one short, standalone English sentence about this delivery's outcome. Use the supplied batter name and the bowler name when natural. Keep dots and singles brief; give boundaries and wickets a little punch. Vary the phrasing. Distinguish extras from runs off the bat. Use only digits for run counts.",
     generate,
   );
   return line;

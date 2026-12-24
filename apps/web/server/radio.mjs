@@ -4,9 +4,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { HttpError, json } from "./http.mjs";
 import { getMatch, cursor } from "./matches.mjs";
 import { modelConfigured } from "./model.mjs";
+import { spokenCommentary } from "../shared/commentary.mjs";
 
 const languages = { en: "Indian English", hi: "Hindi", hinglish: "Hinglish" };
 const maxClipBytes = 1_200_000;
+const clipStyleVersion = "v2";
 
 export const radioSchema = `
   CREATE TABLE IF NOT EXISTS radio_clips (
@@ -15,29 +17,17 @@ export const radioSchema = `
     PRIMARY KEY(match_id, seq, lang),
     FOREIGN KEY(match_id,seq) REFERENCES balls(match_id,seq) ON DELETE CASCADE
   );
+  CREATE TABLE IF NOT EXISTS radio_recaps (
+    match_id text NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    since_seq integer NOT NULL, through_seq integer NOT NULL, lang text NOT NULL,
+    audio bytea, lease_until timestamptz NOT NULL, attempts integer NOT NULL DEFAULT 1,
+    PRIMARY KEY(match_id, since_seq, through_seq, lang)
+  );
 `;
 
-function transcript(ball, language) {
-  if (language === "en") return ball.commentary;
-  const event = ball.wicket
-    ? "विकेट।"
-    : ball.runs
-      ? ball.runs + " रन।"
-      : "कोई रन नहीं।";
-  if (language === "hi")
-    return ball.bowler + " की गेंद, " + ball.batsman + " के लिए। " + event;
-  return (
-    ball.bowler +
-    " ki ball, " +
-    ball.batsman +
-    " ke liye. " +
-    (ball.wicket ? "Wicket." : ball.runs ? ball.runs + " runs." : "Dot ball.")
-  );
-}
-
-export async function synthesize(ball, language) {
+export async function synthesizeText(text, language) {
   const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
-  const voice = process.env.GEMINI_TTS_VOICE || "Kore";
+  const voice = process.env.GEMINI_TTS_VOICE || "Puck";
   const response = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/interactions",
     {
@@ -54,13 +44,14 @@ export async function synthesize(ball, language) {
             content: [
               {
                 type: "text",
-                text: transcript(ball, language),
+                text,
                 annotations: [
                   {
                     type: "speech_metadata",
                     style:
-                      "Speak exactly the transcript, as a clear cricket commentator in " +
-                      languages[language],
+                      "Perform this as an experienced, lively but natural " +
+                      languages[language] +
+                      " live cricket radio commentator, not a neutral audiobook or newsreader. Vary pace and emphasis: keep dots and singles brisk, then give boundaries and wickets a brighter punch with a brief pause after the key moment. Pronounce player names clearly. Speak only the transcript; add no facts, crowd noise, or exaggerated shouting.",
                   },
                 ],
               },
@@ -100,8 +91,60 @@ export async function synthesize(ball, language) {
   return bytes;
 }
 
+export async function synthesize(ball, language) {
+  return synthesizeText(spokenCommentary(ball, language), language);
+}
+
+function recapText(totals, language) {
+  const count = (value, singular, plural) =>
+    value === 0
+      ? "no " + plural
+      : value + " " + (value === 1 ? singular : plural);
+  if (language === "hi")
+    return (
+      "आपने " +
+      totals.deliveries +
+      " गेंदें मिस कीं। " +
+      totals.runs +
+      " रन, " +
+      totals.wickets +
+      " विकेट, " +
+      totals.fours +
+      " चौके और " +
+      totals.sixes +
+      " छक्के।"
+    );
+  if (language === "hinglish")
+    return (
+      "Aapne " +
+      totals.deliveries +
+      " deliveries miss ki. " +
+      totals.runs +
+      " runs, " +
+      totals.wickets +
+      " wickets, " +
+      totals.fours +
+      " fours aur " +
+      totals.sixes +
+      " sixes."
+    );
+  return (
+    "You missed " +
+    count(totals.deliveries, "delivery", "deliveries") +
+    ". " +
+    count(totals.runs, "run", "runs") +
+    ", " +
+    count(totals.wickets, "wicket", "wickets") +
+    ", " +
+    count(totals.fours, "four", "fours") +
+    " and " +
+    count(totals.sixes, "six", "sixes") +
+    "."
+  );
+}
+
 async function audioFor(pool, id, seq, lang, generate) {
-  const args = [id, seq, lang];
+  const args = [id, seq, lang + "-" + clipStyleVersion];
   const match = await getMatch(pool, id);
   if (seq > match.seq || seq <= match.seq - 90)
     throw new HttpError(404, "This delivery is outside the radio window.");
@@ -167,6 +210,70 @@ async function audioFor(pool, id, seq, lang, generate) {
   throw new HttpError(503, "Radio audio is temporarily unavailable.");
 }
 
+async function recapAudioFor(
+  pool,
+  id,
+  since,
+  through,
+  lang,
+  match,
+  totals,
+  generateText,
+) {
+  const args = [id, since, through, lang + "-" + clipStyleVersion];
+  const {
+    rows: [existing],
+  } = await pool.query(
+    "SELECT audio FROM radio_recaps WHERE (match_id,since_seq,through_seq,lang)=($1,$2,$3,$4)",
+    args,
+  );
+  if (existing?.audio) return existing.audio;
+  const { rowCount } = await pool.query(
+    `
+    INSERT INTO radio_recaps(match_id,since_seq,through_seq,lang,lease_until)
+    VALUES ($1,$2,$3,$4,now()+interval '15 seconds')
+    ON CONFLICT(match_id,since_seq,through_seq,lang) DO UPDATE SET lease_until=excluded.lease_until, attempts=radio_recaps.attempts+1
+    WHERE radio_recaps.audio IS NULL AND radio_recaps.lease_until <= now() AND radio_recaps.attempts < 2
+  `,
+    args,
+  );
+  if (rowCount) {
+    try {
+      if (!(await reserveAttempt(pool, "radio")))
+        throw new Error("Daily audio limit");
+      const audio = await generateText(recapText(totals, lang), lang);
+      await pool.query(
+        "UPDATE radio_recaps SET audio=$5 WHERE (match_id,since_seq,through_seq,lang)=($1,$2,$3,$4)",
+        [...args, audio],
+      );
+      void pool
+        .query(
+          "DELETE FROM radio_recaps WHERE match_id=$1 AND through_seq < $2",
+          [id, match.seq - 90],
+        )
+        .catch(() => {});
+      return audio;
+    } catch {
+      await pool.query(
+        "UPDATE radio_recaps SET lease_until=now()+interval '8 seconds' WHERE (match_id,since_seq,through_seq,lang)=($1,$2,$3,$4)",
+        args,
+      );
+      throw new HttpError(503, "Gemini voice is temporarily unavailable.");
+    }
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await delay(250);
+    const {
+      rows: [clip],
+    } = await pool.query(
+      "SELECT audio FROM radio_recaps WHERE (match_id,since_seq,through_seq,lang)=($1,$2,$3,$4)",
+      args,
+    );
+    if (clip?.audio) return clip.audio;
+  }
+  throw new HttpError(503, "Gemini voice is temporarily unavailable.");
+}
+
 export function audioRange(header, size) {
   if (!header) return { start: 0, end: size - 1 };
   const range = /^bytes=(\d*)-(\d*)$/i.exec(header);
@@ -187,12 +294,61 @@ export async function radioRoute(
   response,
   url,
   generate = synthesize,
+  generateText = synthesizeText,
 ) {
   const route = url.pathname.match(
-    /^\/api\/matches\/([^/]+)\/radio(?:\/(\d+))?$/,
+    /^\/api\/matches\/([^/]+)\/radio(?:\/(\d+|rewind))?$/,
   );
   if (!route || request.method !== "GET") return false;
   const [, id, value] = route;
+  if (value === "rewind") {
+    if (!modelConfigured())
+      throw new HttpError(503, "Gemini voice is unavailable.");
+    const lang = url.searchParams.get("lang") ?? "en";
+    if (!Object.hasOwn(languages, lang))
+      throw new HttpError(400, "Choose a supported radio language.");
+    const match = await getMatch(pool, id);
+    const since = cursor(url.searchParams.get("since"));
+    const through = Math.min(
+      match.seq,
+      cursor(url.searchParams.get("through")),
+    );
+    if (through < since)
+      throw new HttpError(400, "Check the missed-delivery range.");
+    const {
+      rows: [totals],
+    } = await pool.query(
+      `
+      SELECT count(*)::int AS deliveries,
+        coalesce(sum((data->>'runs')::int),0)::int AS runs,
+        count(*) FILTER (WHERE data->>'wicket' IS NOT NULL)::int AS wickets,
+        count(*) FILTER (WHERE data->>'batRuns'='4')::int AS fours,
+        count(*) FILTER (WHERE data->>'batRuns'='6')::int AS sixes
+      FROM balls WHERE match_id=$1 AND seq>$2 AND seq<=$3
+    `,
+      [id, since, through],
+    );
+    if (!totals.deliveries)
+      throw new HttpError(404, "There are no missed deliveries to narrate.");
+    const audio = await recapAudioFor(
+      pool,
+      id,
+      since,
+      through,
+      lang,
+      match,
+      totals,
+      generateText,
+    );
+    response.writeHead(200, {
+      "Content-Type": "audio/wav",
+      "Content-Length": audio.length,
+      "Cache-Control": "public, max-age=120",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(audio);
+    return true;
+  }
   if (!value) {
     await getMatch(pool, id);
     json(response, { streaming: modelConfigured() });

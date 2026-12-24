@@ -44,6 +44,10 @@ boundaries, and wickets. An over separator appears at completed-over
 boundaries. Persisted delivery fields are documented in the
 [API reference](../api-reference.md#match-and-delivery-apis).
 
+Commentary uses the recorded batter and bowler names, varies wording by
+outcome, and keeps descriptions grounded in the delivery data. Cached generic
+AI phrases fall back to player-aware score commentary.
+
 ## Reconnect and replay
 
 The browser opens `/ws?matchId=demo&since=<seq>`. It expects a score snapshot

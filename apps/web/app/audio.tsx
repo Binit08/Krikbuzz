@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Play, Square, Radio } from "lucide-react";
 import { Links, type View, usePref } from "./explore";
 import { type Ball, ballMark, useLive } from "./live";
 import { requestJson } from "./session";
 import { radioCaption, useRadioPlayback } from "./radio-playback";
-import { useSpeech } from "./speech";
 
 type Replay = {
   deliveries: number;
@@ -21,8 +20,10 @@ export function AudioPage({ view }: { view: View }) {
   const [playing, setPlaying] = useState(false);
   const [replay, setReplay] = useState<Replay>();
   const [notice, setNotice] = useState("");
+  const [rewindState, setRewindState] = useState("");
+  const rewindAudio = useRef<HTMLAudioElement | null>(null);
+  const rewindVersion = useRef(0);
   const { match, balls, missed, status } = useLive();
-  const { speak, state } = useSpeech();
   const rewind = view === "rewind";
   const settings = view === "settings";
   const { play, stop, active, label } = useRadioPlayback(
@@ -32,7 +33,7 @@ export function AudioPage({ view }: { view: View }) {
   const lastSpoken = useRef(0);
   const latest = balls.at(-1);
   const text = rewind
-    ? replay
+    ? replay?.deliveries
       ? replay.deliveries +
         " deliveries missed. " +
         replay.runs +
@@ -49,6 +50,37 @@ export function AudioPage({ view }: { view: View }) {
       : "";
   const from = missed?.from;
   const to = missed?.to;
+  const rewindActive =
+    rewindState === "Buffering Gemini voice…" || rewindState === "Playing";
+
+  const stopRewind = useCallback(() => {
+    rewindVersion.current++;
+    const player = rewindAudio.current;
+    if (player) {
+      player.onplaying = player.onended = player.onerror = null;
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+    }
+    setRewindState("");
+  }, []);
+
+  useEffect(() => {
+    if (!rewind) stopRewind();
+  }, [rewind, stopRewind]);
+
+  useEffect(
+    () => () => {
+      const player = rewindAudio.current;
+      if (player) {
+        player.onplaying = player.onended = player.onerror = null;
+        player.pause();
+        player.removeAttribute("src");
+        player.load();
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!rewind || from === undefined || to === undefined) return;
@@ -79,7 +111,36 @@ export function AudioPage({ view }: { view: View }) {
 
   function toggle() {
     if (rewind) {
-      speak(text, "en-IN", Number(volume) / 100);
+      if (rewindActive) {
+        stopRewind();
+        return;
+      }
+      if (!text || from === undefined || to === undefined) return;
+      stop();
+      const player = (rewindAudio.current ??= new Audio());
+      const run = ++rewindVersion.current;
+      const lang = ["en", "hi", "hinglish"][Number(language)] ?? "en";
+      const unavailable = () => {
+        if (run === rewindVersion.current)
+          setRewindState("Gemini voice unavailable");
+      };
+      player.volume = Number(volume) / 100;
+      player.src =
+        "/api/matches/demo/radio/rewind?since=" +
+        from +
+        "&through=" +
+        to +
+        "&lang=" +
+        lang;
+      player.onplaying = () => {
+        if (run === rewindVersion.current) setRewindState("Playing");
+      };
+      player.onended = () => {
+        if (run === rewindVersion.current) setRewindState("");
+      };
+      player.onerror = unavailable;
+      setRewindState("Buffering Gemini voice…");
+      void player.play().catch(unavailable);
     } else if (playing || active) {
       setPlaying(false);
       lastSpoken.current = 0;
@@ -96,11 +157,11 @@ export function AudioPage({ view }: { view: View }) {
       <section className={"tile " + (rewind ? "peach" : "lilac")}>
         {rewind ? (
           <>
-            <h2>{replay ? "Back up to speed" : "Match rewind"}</h2>
+            <h2>{replay?.deliveries ? "Back up to speed" : "Match rewind"}</h2>
             <p>
               {notice ||
                 (replay
-                  ? text
+                  ? text || "No missed deliveries in this session."
                   : missed
                     ? "Loading missed deliveries…"
                     : "No missed deliveries in this session.")}
@@ -135,20 +196,22 @@ export function AudioPage({ view }: { view: View }) {
           </>
         )}
         <button className="primary" onClick={toggle} disabled={!text}>
-          {playing || active || state === "Playing" ? <Square /> : <Play />}
-          {playing || active || state === "Playing"
+          {playing || active || rewindActive ? <Square /> : <Play />}
+          {playing || active || rewindActive
             ? "Stop"
             : rewind
               ? "Listen to recap"
               : "Play commentary"}
         </button>
         <small role="status">
-          {(rewind ? state : label) ||
+          {(rewind ? rewindState : label) ||
             (rewind
-              ? "Browser narration"
+              ? text
+                ? "Gemini voice"
+                : "Gemini voice plays when a recap is available"
               : playing
                 ? "Listening for the next ball"
-                : "Browser speech")}
+                : "Radio ready")}
         </small>
       </section>
       <section className="tile">
@@ -160,7 +223,7 @@ export function AudioPage({ view }: { view: View }) {
           <div className="record" key={ball.seq}>
             <a href={"#ball-" + ball.seq}>{ball.delivery}</a>
             <b>{ballMark(ball)}</b>
-            {ball.commentary}
+            {radioCaption(ball, language)}
           </div>
         ))}
         <a href="#live">Return to live →</a>

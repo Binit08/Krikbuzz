@@ -120,14 +120,16 @@ sequence range and includes up to the last 12 deliveries.
 |---|---|---|---|
 | `GET` | `/api/matches/:id/radio` | Public | `{streaming:boolean}` availability. |
 | `GET` | `/api/matches/:id/radio/:seq?lang=en` | Public | WAV audio; supports HTTP byte ranges. |
+| `GET` | `/api/matches/:id/radio/rewind?since=:seq&through=:seq&lang=en` | Public | Gemini-generated WAV recap for a non-empty missed-delivery range. |
 | `GET` | `/api/notifications` | Public | `{publicKey,wickets}`; key is `null` when push is disabled. |
 | `POST` | `/api/notifications/subscriptions` | Bearer | `{status:"ok"}` saves a browser subscription. |
 | `DELETE` | `/api/notifications/subscriptions` | Bearer | `{status:"ok"}` removes the user's endpoint. |
 
 Radio `lang` values are `en`, `hi`, and `hinglish`; omitted language defaults
 to `en`. New audio is generated only for recent deliveries and requires
-Gemini/TTS configuration. A byte-range request may return `206`; unsupported
-ranges return `416`.
+Gemini/TTS configuration. Rewind audio uses the same language values and daily
+radio limit. A byte-range request may return `206`; unsupported ranges return
+`416`. A rewind range with no deliveries returns `404`.
 
 Subscription requests use the browser Push API subscription object, including
 `endpoint` and `keys.p256dh`/`keys.auth`.

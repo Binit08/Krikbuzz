@@ -8,6 +8,7 @@ import {
   radioRoute,
   radioSchema,
   synthesize,
+  synthesizeText,
 } from "../server/radio.mjs";
 import { HttpError, json } from "../server/http.mjs";
 import { database, migrate } from "../server/db.mjs";
@@ -54,7 +55,12 @@ test("Gemini TTS requests WAV and rejects invalid formats", async (t) => {
     assert.equal(request.headers["x-goog-api-key"], "mock-tts");
     const payload = JSON.parse(request.body);
     assert.equal(payload.response_format.mime_type, "audio/wav");
-    assert.match(payload.input[0].content[0].text, /रन/);
+    assert.equal(payload.generation_config.speech_config[0].voice, "Puck");
+    assert.match(payload.input[0].content[0].text, /चौका/);
+    assert.match(
+      payload.input[0].content[0].annotations[0].style,
+      /lively but natural.*brisk.*brighter punch/s,
+    );
     return Response.json({
       steps: [
         {
@@ -64,10 +70,124 @@ test("Gemini TTS requests WAV and rejects invalid formats", async (t) => {
       ],
     });
   });
-  const ball = { bowler: "Ward", batsman: "Rao", runs: 4 };
+  const ball = {
+    bowler: "Ward",
+    batsman: "Rao",
+    batRuns: 4,
+    runs: 4,
+    extraRuns: 0,
+    extra: null,
+    wicket: null,
+  };
   assert.deepEqual(await synthesize(ball, "hi"), audio);
+  mock.mock.mockImplementation(async (_url, request) => {
+    const payload = JSON.parse(request.body);
+    assert.equal(
+      payload.input[0].content[0].text,
+      "You missed 2 deliveries. 5 runs, no wickets, 1 four and no sixes.",
+    );
+    return Response.json({
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "audio", data: audio.toString("base64") }],
+        },
+      ],
+    });
+  });
+  assert.deepEqual(
+    await synthesizeText(
+      "You missed 2 deliveries. 5 runs, no wickets, 1 four and no sixes.",
+      "en",
+    ),
+    audio,
+  );
   mock.mock.mockImplementation(async () => Response.json({ steps: [] }));
   await assert.rejects(synthesize(ball, "hi"), /invalid audio/);
+});
+
+test("rewind audio is Gemini-generated, cached and empty ranges are rejected", async (t) => {
+  withKey(t);
+  const oldLimit = process.env.GEMINI_RADIO_DAILY_LIMIT;
+  process.env.GEMINI_RADIO_DAILY_LIMIT = "10";
+  t.after(() => {
+    if (oldLimit === undefined) delete process.env.GEMINI_RADIO_DAILY_LIMIT;
+    else process.env.GEMINI_RADIO_DAILY_LIMIT = oldLimit;
+  });
+  const clip = wav();
+  const cache = new Map();
+  const pool = {
+    async query(sql, args = []) {
+      if (sql.includes("SELECT *, now() AS clock FROM matches"))
+        return { rows: [{ seq: 8 }] };
+      if (sql.includes("SELECT count(*)::int AS deliveries"))
+        return {
+          rows: [
+            args[1] === 7
+              ? { deliveries: 1, runs: 4, wickets: 0, fours: 1, sixes: 0 }
+              : { deliveries: 0, runs: 0, wickets: 0, fours: 0, sixes: 0 },
+          ],
+        };
+      if (sql.includes("SELECT audio FROM radio_recaps")) {
+        const key = args.join(":");
+        return { rows: cache.has(key) ? [{ audio: cache.get(key) }] : [] };
+      }
+      if (sql.includes("INSERT INTO radio_recaps")) {
+        cache.set(args.join(":"), null);
+        return { rowCount: 1 };
+      }
+      if (sql.includes("UPDATE radio_recaps SET audio=")) {
+        cache.set(args.slice(0, 4).join(":"), args[4]);
+        return { rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO gemini_usage")) return { rowCount: 1 };
+      if (sql.includes("DELETE FROM radio_recaps")) return { rowCount: 0 };
+      throw new Error("Unexpected test query.");
+    },
+  };
+  let generated = 0;
+  const server = createServer((req, res) => {
+    void radioRoute(
+      pool,
+      req,
+      res,
+      new URL(req.url, "http://localhost"),
+      synthesize,
+      async (text, lang) => {
+        generated++;
+        assert.equal(
+          text,
+          "You missed 1 delivery. 4 runs, no wickets, 1 four and no sixes.",
+        );
+        assert.equal(lang, "en");
+        return clip;
+      },
+    ).catch((err) =>
+      json(
+        res,
+        { error: err.message },
+        err instanceof HttpError ? err.status : 500,
+      ),
+    );
+  });
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base =
+    "http://127.0.0.1:" +
+    server.address().port +
+    "/api/matches/demo/radio/rewind";
+  const url = base + "?since=7&through=8";
+  const first = await fetch(url);
+  assert.equal(first.status, 200);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), clip);
+  const second = await fetch(url);
+  assert.equal(second.status, 200);
+  assert.deepEqual(Buffer.from(await second.arrayBuffer()), clip);
+  assert.equal(generated, 1);
+  assert.equal((await fetch(base + "?since=8&through=8")).status, 404);
 });
 
 test(
@@ -86,6 +206,7 @@ test(
     await advance(pool, 0);
     const clip = wav();
     let calls = 0;
+    let recapCalls = 0;
     async function generate() {
       calls++;
       await new Promise((resolve) => setTimeout(resolve, 120));
@@ -98,6 +219,11 @@ test(
         res,
         new URL(req.url, "http://localhost"),
         generate,
+        async (text) => {
+          recapCalls++;
+          assert.match(text, /^You missed 1 delivery\./);
+          return clip;
+        },
       ).catch((err) =>
         json(
           res,
@@ -138,5 +264,25 @@ test(
       416,
     );
     assert.equal((await fetch(urlFor + "?lang=bad")).status, 400);
+    const recapUrl =
+      "http://127.0.0.1:" +
+      server.address().port +
+      "/api/matches/demo/radio/rewind?since=0&through=1";
+    const recap = await fetch(recapUrl);
+    assert.equal(recap.status, 200);
+    assert.equal(recap.headers.get("content-type"), "audio/wav");
+    assert.deepEqual(Buffer.from(await recap.arrayBuffer()), clip);
+    assert.equal((await fetch(recapUrl)).status, 200);
+    assert.equal(recapCalls, 1);
+    assert.equal(
+      (
+        await fetch(
+          "http://127.0.0.1:" +
+            server.address().port +
+            "/api/matches/demo/radio/rewind?since=1&through=1",
+        )
+      ).status,
+      404,
+    );
   },
 );

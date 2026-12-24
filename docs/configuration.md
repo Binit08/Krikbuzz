@@ -21,7 +21,7 @@ commit `.env`.
 | `GEMINI_API_KEY` | No | Enables model-backed features. Keep the key server-side. |
 | `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` for text features. |
 | `GEMINI_TTS_MODEL` | No | `gemini-3.8-flash-lite-tts` for audio generation. |
-| `GEMINI_TTS_VOICE` | No | `Kore`. |
+| `GEMINI_TTS_VOICE` | No | `Puck`. |
 | `GEMINI_VIEWERS_ONLY` | No | If exactly `1`, background commentary/summary work requires an active local or recently reported viewer. |
 | `GEMINI_REUSE_OUTCOMES` | No | Example config sets `1`; reuses verified, context-free outcome phrases to reduce repeated model calls. |
 
@@ -71,7 +71,7 @@ recommended when enabling it.
 | `TEST_ORIGIN` | Target origin for browser and live delivery checks. |
 | `TEST_FAN_COUNT` | Realtime integration-test client count; default 50. |
 | `TEST_BALL_COUNT` | `check-live.mjs` measured deliveries; default 5, allowed 1-100. |
-| `TEST_RETRY_HANDSHAKE` | `1` enables retry of connections that never opened during test setup/replay. |
+| `TEST_RETRY_HANDSHAKE` | `0` disables retry of connections that never complete their initial handshake. |
 | `TEST_IP_FAMILY` | Optional network family for WebSocket tests; `4` isolates IPv4. |
 | `TEST_CONNECT_INTERVAL_MS` | Optional delay between test socket starts. |
 | `TEST_ALL_LANGUAGES` | `1` adds Hindi and Hinglish provider requests to the Gemini check. |

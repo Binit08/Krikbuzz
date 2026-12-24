@@ -45,7 +45,7 @@ for (const [q, expected] of [
   ["How many fours in the last 6 overs?", /Only 5 complete/],
   ["What is the score?", /India 31\/0/],
   ["What is the required run rate?", /90 × 6/],
-  ["What happened on the last ball?", /6 runs/],
+  ["What happened on the last ball?", /six.*Virat Kohli/i],
 ]) {
   test(q, () => {
     const result = ask(q);

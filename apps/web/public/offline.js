@@ -1,5 +1,5 @@
 // Keep only the public, static demo and its immutable build assets.
-const version = "krikbuzz-shell-v5";
+const version = "krikbuzz-shell-v7";
 const publicFiles = [
   "/cricket.svg",
   "/icon-192.png",

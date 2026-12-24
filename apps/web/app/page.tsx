@@ -11,10 +11,10 @@ import {
 } from "./live";
 import { usePicks, type Pick } from "./rankings";
 import { requestJson, SessionProvider, useSession } from "./session";
-import { useRadioPlayback } from "./radio-playback";
+import { radioCaption, useRadioPlayback } from "./radio-playback";
 import { Ask } from "./assistant";
 import { Flow } from "./flows";
-import { Links, titles, View } from "./explore";
+import { Links, titles, usePref, View } from "./explore";
 import { Home, Scorecard } from "./screens";
 import { Fans } from "./chat";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
@@ -106,29 +106,67 @@ function Score() {
 function Radio() {
   const { balls } = useLive();
   const latest = balls.at(-1);
+  const [language, changeLanguage] = usePref("language", "0");
+  const [listening, setListening] = useState(false);
+  const lastSpoken = useRef(0);
   const { active: playing, label, play, stop } = useRadioPlayback(0.8);
+  useEffect(() => {
+    if (!listening || !latest || playing || lastSpoken.current === latest.seq)
+      return;
+    lastSpoken.current = latest.seq;
+    play(latest, language);
+  }, [language, latest, listening, play, playing]);
+
   function toggle() {
-    if (playing) stop();
-    else if (latest) play(latest, "0");
+    if (listening || playing) {
+      setListening(false);
+      lastSpoken.current = 0;
+      stop();
+    } else if (latest) {
+      lastSpoken.current = latest.seq;
+      setListening(true);
+      play(latest, language);
+    }
   }
   return (
     <section className="panel radio">
       <div className="row">
         <button
           className="round"
-          aria-label={playing ? "Stop commentary" : "Read latest ball aloud"}
+          aria-label={
+            listening || playing ? "Stop commentary" : "Start live commentary"
+          }
           onClick={toggle}
           disabled={!latest}
         >
-          {playing ? <Square /> : <Play />}
+          {listening || playing ? <Square /> : <Play />}
         </button>
         <div>
           <h3>Krikbuzz Radio</h3>
-          <small>{label || "Latest delivery"}</small>
+          <small>
+            {label ||
+              (listening ? "Listening for next ball" : "Latest delivery")}
+          </small>
         </div>
-        <AudioLines size={32} className={playing ? "playing" : ""} />
+        <AudioLines
+          size={32}
+          className={listening || playing ? "playing" : ""}
+        />
       </div>
-      <p>English · Latest delivery</p>
+      <label className="language">
+        Commentary language
+        <select
+          value={language}
+          onChange={(event) => changeLanguage(event.target.value)}
+        >
+          <option value="0">English</option>
+          <option value="1">Hindi</option>
+          <option value="2">Hinglish</option>
+        </select>
+      </label>
+      <p>
+        {latest ? radioCaption(latest, language) : "Waiting for a delivery."}
+      </p>
     </section>
   );
 }
