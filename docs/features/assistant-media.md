@@ -1,0 +1,71 @@
+# Ask, audio, and analysis
+
+## Ask the Match
+
+Ask requires a signed-in fan and accepts a question up to 250 characters. The
+server normalizes the question and maps supported phrasing to fixed
+scorecard-backed calculations. Answers can cover:
+
+- Current score, target, required/current run rate, and the last delivery.
+- Top scorer, a named batter's score, most wickets, and best bowling economy.
+- Current partnership, extras, and the highest-scoring completed over.
+- Counts of runs, wickets, fours, sixes, or boundaries in recent completed
+  overs.
+- A limited hypothetical next-over chase question.
+
+Answers include evidence links to the scorecard or relevant deliveries where
+available. Unsupported, ambiguous, unrelated, or future-looking questions
+receive a refusal. Optional Gemini use only classifies an unfamiliar question
+into an approved calculation; the model does not provide the answer or query
+the database.
+
+## Voice assistant
+
+The browser Speech Recognition API can turn speech into an editable question.
+The user reviews the transcript before submitting it. Browser Speech Synthesis
+reads the returned answer. Microphone and speech features depend on browser
+support and permissions; text input remains available.
+
+## Krikbuzz Radio
+
+Radio plays commentary for the latest delivery, with English, Hindi, and
+Hinglish choices and a saved volume preference. If Gemini TTS is configured,
+the server generates shared WAV clips and caches them for reuse. The browser
+falls back to device speech if a clip cannot be generated or played.
+
+Generated audio is limited to recent deliveries: new clips are generated only
+for the most recent seven deliveries, while cached clips may remain available
+within the 90-delivery window. Audio responses support byte ranges for
+streaming.
+
+## Match rewind
+
+When the live connection recovers, the app records the missed sequence range.
+Rewind summarizes runs, wickets, fours, and sixes for that range, shows the
+most recent missed deliveries, and can read the recap aloud. Rewind does not
+change the match state.
+
+## Innings summaries and commentary
+
+Score-based commentary is always available. When Gemini is enabled, background
+workers may write commentary and three-highlight innings recaps. The app
+verifies generated text against scorecard evidence and labels AI-written
+content. If generation is pending, fails, or reaches its daily limit, computed
+scorecard text remains available.
+
+When outcome reuse is enabled, a context-free phrase can be reused for a
+matching delivery outcome and combined with current player and score data.
+This reduces provider calls but can make phrasing repeat.
+
+## Analytics and what-if
+
+Analytics displays cumulative score and per-over runs. The chase estimate is
+an illustrative formula, not a validated prediction.
+
+The What if? screen lets a viewer change projected runs for the next six
+deliveries during an active chase. It is local hypothetical UI and never writes
+to the database. The API also supports a bounded hypothetical number of runs
+and balls.
+
+The Wagon wheel view is intentionally unavailable because the simulator does
+not record shot coordinates.

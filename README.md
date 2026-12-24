@@ -70,13 +70,23 @@ To explicitly exercise Gemini, run `TEST_DATABASE_URL=postgres://postgres:postgr
 
 Use a dedicated test database. Integration tests create temporary schemas, and the account test creates a temporary user. The browser check uses Chrome, creates a test fan, and tests the production build, including service-worker reload. PostgreSQL and Redis tests are skipped when their URLs are missing.
 
-See [TEST_REPORT.md](TEST_REPORT.md) for local results and [ARCHITECTURE.md](ARCHITECTURE.md) for data flow and public endpoints. [PROPOSAL.md](PROPOSAL.md) is the original plan.
+See the [engineering documentation](docs/index.md) for maintained project guidance and the [API reference](docs/api-reference.md) for public endpoints. The dated verification report is preserved under [reference/](reference/README.md).
+
+## Engineering documentation
+
+The maintained documentation site covers product features, architecture, data, API contracts, configuration, development, deployment, security, and troubleshooting. Its source is in `docs/`, with navigation in `mkdocs.yml`.
+
+```sh
+python3 -m pip install -r requirements-docs.txt
+python3 -m mkdocs serve
+python3 -m mkdocs build --strict
+```
 
 ## AI usage
 
 The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. With a Gemini key and an explicit positive `GEMINI_ASK_DAILY_LIMIT`, unfamiliar questions can be sent to Gemini with the playing XIs for classification. The server accepts only a known calculation or an unambiguous player from the question. Model-written answers and statistics are discarded. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
 
-The [CI workflow](.github/workflows/checks.yml) runs the backend suite, production build, live delivery check and Chrome tests on push and pull request. It needs no external AI keys. See [the walkthrough](WALKTHROUGH.md) for demo preparation.
+The [CI workflow](.github/workflows/checks.yml) runs the backend suite, production build, live delivery check and Chrome tests on push and pull request. It needs no external AI keys.
 
 ## Local realtime verification
 

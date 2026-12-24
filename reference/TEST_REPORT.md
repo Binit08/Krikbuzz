@@ -15,7 +15,7 @@ Tested on macOS ARM64 using Node.js 25.1.0, PostgreSQL 17 Alpine and Redis 8.12.
 
 Stream timings are local elapsed time from the test initiating a database write to each client receiving it, without network distance. Both WebSocket tests switch from Redis-assisted hints to PostgreSQL notifications and polling for the final two deliveries.
 
-Reproduce from `apps/web` using the commands in [README.md](README.md). Set `TEST_FAN_COUNT=200` to repeat the higher concurrent-client run. See the public checks below. Physical phone push and microphone behaviour remain unverified.
+Reproduce from `apps/web` using the commands in [README.md](../README.md). Set `TEST_FAN_COUNT=200` to repeat the higher concurrent-client run. See the public checks below. Physical phone push and microphone behaviour remain unverified.
 
 ## Local checks on 23 December 2026
 

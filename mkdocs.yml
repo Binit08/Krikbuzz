@@ -1,0 +1,43 @@
+site_name: Krikbuzz Engineering Docs
+site_description: Product, API, and operations documentation for Krikbuzz Live
+repo_url: https://github.com/Binit08/Krikbuzz
+repo_name: Binit08/Krikbuzz
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Product:
+      - Feature overview: features/index.md
+      - Live match: features/live-match.md
+      - Predictions and fan chat: features/fan-engagement.md
+      - Ask, audio, and analysis: features/assistant-media.md
+      - Offline, alerts, and accounts: features/offline-accounts-admin.md
+  - Engineering:
+      - Architecture: architecture.md
+      - Data model: data-model.md
+      - HTTP and WebSocket API: api-reference.md
+      - Configuration: configuration.md
+      - Development and testing: development.md
+      - Deployment and operations: operations.md
+      - Security: security.md
+      - Troubleshooting: troubleshooting.md
