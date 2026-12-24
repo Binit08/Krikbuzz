@@ -52,16 +52,6 @@ export function Flow({ view }: { view: View }) {
       <div className="spread">
         <Screen key={view} view={view} />
       </div>
-      <details>
-        <summary>Explore all screens</summary>
-        <div className="journeys">
-          {Object.entries(titles).map(([key, title]) => (
-            <a href={"#" + key} key={key}>
-              {title}
-            </a>
-          ))}
-        </div>
-      </details>
     </main>
   );
 }

@@ -106,10 +106,15 @@
   box-shadow: var(--shadow);
 }
 .book {
-  grid-template-columns: 1.7fr 1fr;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
 }
 .book:has(.insights:first-child) {
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+.book > *,
+.tables,
+.insights {
+  min-width: 0;
 }
 .tables section {
   background: white;
@@ -176,12 +181,14 @@ th small {
   align-items: end;
   gap: 3px;
   height: 115px;
+  min-width: 0;
   margin-bottom: 10px;
 }
 .bars span {
   background: var(--lime);
   border-radius: 4px 4px 0 0;
   flex: 1;
+  min-width: 0;
   text-align: center;
   font-size: 11px;
   font-weight: bold;

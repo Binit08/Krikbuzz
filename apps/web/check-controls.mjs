@@ -60,12 +60,24 @@ export async function checkControls(page, go, origin) {
     await tab.click();
     assert.equal(await tab.getAttribute("aria-pressed"), "true");
   }
+  await page.setViewportSize({ width: 1036, height: 590 });
+  await page.getByRole("button", { name: "Stats" }).click();
+  await page.locator(".insights section").first().waitFor();
+  const pageWidth = await page.locator("html").evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
+  assert.ok(pageWidth.scrollWidth <= pageWidth.clientWidth);
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await button("Profile").click();
   await page.locator(".flow[data-view=me]").waitFor();
-  await page.getByText("Explore all screens", { exact: true }).click();
-  assert.ok((await page.locator("details[open] a").count()) >= 20);
-  await page.getByText("Explore all screens", { exact: true }).click();
+  assert.equal(await page.locator(".flow details").count(), 0);
+  const adminLogin = page.getByRole("link", { name: /Admin Login/ });
+  await adminLogin.waitFor();
+  await adminLogin.click();
+  await page.locator(".flow[data-view=judge-login]").waitFor();
+  await page.getByRole("heading", { name: "Admin Login" }).waitFor();
   await button("Notifications").click();
   await page.locator(".flow[data-view=notifications]").waitFor();
   await page.getByRole("heading", { name: "Match inbox" }).waitFor();
@@ -185,15 +197,16 @@ export async function checkControls(page, go, origin) {
 
   await go("live", ".score");
   const inline = page.locator("aside .radio");
-  await inline.getByRole("button", { name: "Read latest ball aloud" }).click();
+  await inline.getByLabel("Commentary language").selectOption("1");
+  await inline.getByRole("button", { name: "Start live commentary" }).click();
   await inline.getByText("Streaming commentary").waitFor();
   await inline.getByRole("button", { name: "Stop commentary" }).click();
   await page.unroute("**/api/matches/demo/radio/*");
   await page.route("**/api/matches/demo/radio/*", (route) =>
     route.fulfill({ status: 503 }),
   );
-  await inline.getByRole("button", { name: "Read latest ball aloud" }).click();
-  await inline.getByText("Browser narration").waitFor();
+  await inline.getByRole("button", { name: "Start live commentary" }).click();
+  await inline.getByText("Gemini voice unavailable").waitFor();
   await page.unroute("**/api/matches/demo/radio");
   await page.unroute("**/api/matches/demo/radio/*");
 
