@@ -103,7 +103,7 @@ async function until(condition, timeout = 25000) {
   }
 }
 async function establish(fans, since) {
-  if (process.env.TEST_RETRY_HANDSHAKE === "1") {
+  if (process.env.TEST_RETRY_HANDSHAKE !== "0") {
     // Only retry sockets that have never opened. Once connected, every
     // sequence and timestamp is checked without replacement or retry.
     const deadlines = fans.map(() => Date.now() + 4000);

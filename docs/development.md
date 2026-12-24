@@ -76,7 +76,9 @@ imports `check-controls.mjs`; that helper is not a standalone test command.
 delivery, timing, disconnect, replay, and resumed live delivery. Use
 `TEST_BALL_COUNT=10` to measure a longer sequence. Public checks use
 `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app`; ensure the
-simulator is available and use retries only for connections that never opened.
+simulator is available. It retries only connections that never complete their
+initial handshake; established clients are not retried during delivery checks.
+Set `TEST_RETRY_HANDSHAKE=0` to disable those setup retries.
 
 `check-pwa.mjs` uses a temporary Chrome profile to check service-worker
 recovery, manifest, notification display, and offline scorecard. `check-gemini.mjs`
