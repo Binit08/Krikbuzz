@@ -1,7 +1,9 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -93,12 +95,15 @@ type Live = {
   balls: Ball[];
   status: string;
   missed: { from: number; to: number } | null;
+  retainHistory: (visibleWindow: Ball[] | null) => void;
 };
+const LIVE_WINDOW = 60;
 const LiveContext = createContext<Live>({
   match: null,
   balls: [],
   status: "Connecting",
   missed: null,
+  retainHistory: () => {},
 });
 
 export const oversText = (balls: number) =>
@@ -152,6 +157,18 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [balls, setBalls] = useState<Ball[]>([]);
   const [status, setStatus] = useState("Connecting");
   const [missed, setMissed] = useState<Live["missed"]>(null);
+  // Keep evicted deliveries between the fetched history and the rolling window
+  // while the viewer is reading older pages, including during socket replay.
+  const retained = useRef<Ball[] | null>(null);
+  const retainHistory = useCallback((visibleWindow: Ball[] | null) => {
+    if (visibleWindow) {
+      // The socket may have advanced past the window used for the page cursor.
+      retained.current ??= visibleWindow.slice();
+    } else if (retained.current) {
+      retained.current = null;
+      setBalls((current) => current.slice(-LIVE_WINDOW));
+    }
+  }, []);
   useEffect(() => {
     let active = true;
     let socket: WebSocket | undefined;
@@ -164,13 +181,25 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let missedSince: number | null = null;
     let delay = 500;
     let feed: Ball[] = [];
+    function publishFeed() {
+      const first = feed[0]?.seq ?? 0;
+      const older = retained.current?.filter((ball) => ball.seq < first);
+      setBalls(older?.length ? older.concat(feed) : feed);
+    }
     function add(ball: Ball) {
       if (ball.seq !== last + 1) {
         socket?.close();
         return;
       }
       last = ball.seq;
-      feed = [...feed.slice(-59), ball];
+      const history = retained.current;
+      if (
+        history &&
+        feed.length === LIVE_WINDOW &&
+        feed[0].seq > (history.at(-1)?.seq ?? 0)
+      )
+        history.push(feed[0]);
+      feed = [...feed.slice(1 - LIVE_WINDOW), ball];
     }
     function connect() {
       clearTimeout(timer);
@@ -199,7 +228,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           feed = feed.map((ball) =>
             ball.seq === event.ball.seq ? event.ball : ball,
           );
-          setBalls(feed);
+          publishFeed();
         }
         if (event.type === "score_update") {
           clearTimeout(watchdog);
@@ -208,7 +237,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
             setMissed({ from: reconnectCursor, to: event.match.seq });
           setMatch(event.match);
           void writeScore({ match: event.match, balls: feed }).catch(() => {});
-          setBalls(feed);
+          publishFeed();
           setStatus("Live");
           synced = true;
           recovering = false;
@@ -227,6 +256,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         if (event.code === 1008) {
           last = 0;
           feed = [];
+          retained.current = null;
         }
         if (synced && !recovering) missedSince = last;
         recovering ||= synced;
@@ -282,7 +312,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <LiveContext.Provider value={{ match, balls, status, missed }}>
+    <LiveContext.Provider
+      value={{ match, balls, status, missed, retainHistory }}
+    >
       {children}
     </LiveContext.Provider>
   );

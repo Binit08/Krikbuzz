@@ -300,6 +300,7 @@ mark {
 }
 .over .row {
   gap: 8px;
+  flex-wrap: wrap;
 }
 .over span,
 .round,
@@ -315,16 +316,19 @@ mark {
   background: var(--ink);
   color: white;
 }
-.over span:empty,
-.over span:nth-child(3) {
+.over span:empty {
   background: white;
   color: var(--ink);
-}
-.over span:empty {
   border-style: dashed;
 }
-.over span:nth-child(4) {
+.over span.wicket {
   background: #dc3333;
+  color: white;
+  border-color: #991b1b;
+}
+.over span.boundary {
+  background: var(--lime);
+  color: var(--ink);
 }
 .feed button,
 .round {
@@ -332,6 +336,7 @@ mark {
   box-shadow: var(--shadow);
 }
 .liveFeed {
+  scroll-margin-top: 90px;
   height: min(60vh, 500px);
   max-height: 60vh;
   overflow-y: auto;
@@ -339,6 +344,15 @@ mark {
   border-radius: 12px;
   padding: 18px;
   overscroll-behavior: contain;
+}
+.archivedDelivery {
+  margin-bottom: 18px;
+}
+.delivery[aria-current="true"] {
+  background: var(--mint);
+  padding: 12px;
+  border-radius: 12px;
+  outline: 2px solid var(--ink);
 }
 .liveFeed > * + * {
   margin-top: 30px;
@@ -420,8 +434,7 @@ mark {
   font-weight: 700;
 }
 .radio .language select {
-  min-width: 0;
-  max-width: 58%;
+  flex: 0 0 auto;
   padding: 6px 8px;
   border: 1px solid var(--ink);
   border-radius: 8px;
@@ -482,6 +495,13 @@ input {
 .chat .askCompact > * + *,
 .chat .askResponse > * + * {
   margin-top: 14px;
+}
+.askCompact form button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  margin-top: 4px;
 }
 .askCardHeader {
   display: flex;

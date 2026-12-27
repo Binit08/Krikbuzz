@@ -19,38 +19,52 @@ type Summary = {
   source: "score" | "pending" | "ai";
 };
 
-export function useResults() {
+function useResults(cycle: string | null, enabled: boolean) {
   const { match } = useLive();
-  const [results, setResults] = useState<MatchState[]>();
-  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState<{
+    cycle: string | null;
+    results: MatchState[];
+  }>();
+  const [failed, setFailed] = useState<{ cycle: string | null }>();
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
-    void requestJson<{ results: MatchState[] }>("/api/matches/demo/results", {
+    const path =
+      "/api/matches/demo/results" + (cycle === null ? "" : "?cycle=" + cycle);
+    void requestJson<{ results: MatchState[] }>(path, {
       signal: controller.signal,
     })
       .then(({ results }) => {
         if (!controller.signal.aborted) {
-          setResults(results);
-          setError("");
+          setLoaded({ cycle, results });
+          setFailed(undefined);
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted)
-          setError("Results temporarily unavailable.");
+        if (!controller.signal.aborted) setFailed({ cycle });
       });
     return () => controller.abort();
-  }, [match?.cycle, match?.result]);
-  return { results, error };
+  }, [cycle, enabled, match?.cycle, match?.result]);
+  return {
+    results: loaded?.cycle === cycle ? loaded.results : undefined,
+    error: failed?.cycle === cycle ? "Results temporarily unavailable." : "",
+  };
 }
 
 export function Results({ view }: { view: View }) {
-  const { results, error } = useResults();
   const { match } = useLive();
-  const [selected, select] = useState(0);
+  const [linkedInnings, setLinkedInnings] = useState<number>();
+  const [selected, select] = useState<string | null>();
+  const { results, error } = useResults(
+    selected ?? null,
+    view !== "summary" && selected !== undefined,
+  );
   const [archive, setArchive] = useState<{ cycle: number; innings: number }>();
   useEffect(() => {
     function selection() {
-      select(Number(location.hash.match(/^#result-(\d+)$/)?.[1] || 0));
+      const result = location.hash.match(/^#result-(\d+)(?:-([12]))?$/);
+      select(result?.[1] ?? null);
+      setLinkedInnings(result?.[2] ? Number(result[2]) : undefined);
       const historical = location.hash.match(/^#summary-(\d+)-([12])$/);
       setArchive(
         historical
@@ -129,7 +143,13 @@ export function Results({ view }: { view: View }) {
                 {batting.name}
               </button>
             ))}
-          <a href={archive ? "#result-" + archive.cycle : "#scorecard"}>
+          <a
+            href={
+              (archive || match?.result ? "#result-" + cycle : "#scorecard") +
+              "-" +
+              position
+            }
+          >
             See scorecard →
           </a>
         </section>
@@ -158,8 +178,7 @@ export function Results({ view }: { view: View }) {
       </>
     );
   }
-  const result =
-    results?.find(({ cycle }) => cycle === selected) ?? results?.[0];
+  const result = results?.[0];
   return (
     <>
       <section className="tile green">
@@ -167,14 +186,17 @@ export function Results({ view }: { view: View }) {
         <h2>
           {view === "history"
             ? "Completed matches"
-            : (result?.result ?? "Latest result")}
+            : (result?.result ??
+              (selected ? "Match " + selected : "Latest result"))}
         </h2>
         {error && <p role="alert">{error}</p>}
         {!error && !result && (
           <p>
-            {results
-              ? "The first match is still in progress."
-              : "Loading results…"}
+            {!results
+              ? "Loading results…"
+              : selected
+                ? "No completed result is available for this match."
+                : "The first match is still in progress."}
           </p>
         )}
         {results?.map((item) => (
@@ -198,7 +220,12 @@ export function Results({ view }: { view: View }) {
       </section>
       {view === "results" && result && (
         <section className="tile resultScorecard">
-          <Scorecard key={result.cycle} stats={false} saved={result} />
+          <Scorecard
+            key={result.cycle + "-" + linkedInnings}
+            initialInnings={linkedInnings}
+            stats={false}
+            saved={result}
+          />
         </section>
       )}
     </>

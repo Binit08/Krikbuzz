@@ -12,13 +12,21 @@ type Message = {
   reactions: Record<string, { count: number; mine: boolean }>;
 };
 
-export function Fans() {
+const messageLimit = 250;
+
+export function Fans({
+  draft,
+  setDraft,
+}: {
+  draft: string;
+  setDraft: (update: (draft: string) => string) => void;
+}) {
   const { user, ready, request, gate } = useSession();
   const { status, match } = useLive();
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState("");
+  const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [picker, togglePicker] = useState(false);
-  const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [unread, setUnread] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -57,14 +65,14 @@ export function Fans() {
           );
         lastMessage.current = last;
         setMessages(messages);
+        setHistoryUnavailable(false);
         if (nearEnd)
           requestAnimationFrame(() => {
             if (log.current) log.current.scrollTop = log.current.scrollHeight;
           });
       })
       .catch(() => {
-        if (!controller.signal.aborted)
-          setNotice("Chat history is temporarily unavailable.");
+        if (!controller.signal.aborted) setHistoryUnavailable(true);
       });
     return () => controller.abort();
     // Delivery updates reconcile missed chat notifications after reconnect.
@@ -84,7 +92,7 @@ export function Fans() {
         method: "POST",
         body: JSON.stringify({ text: draft.trim() }),
       });
-      setDraft("");
+      setDraft((current) => (current === draft ? "" : current));
       setNotice("");
       setRevision((value) => value + 1);
     } catch (error) {
@@ -179,8 +187,13 @@ export function Fans() {
           {["🔥", "🏏", "👏", "😂", "❤️", "🙌"].map((emoji) => (
             <button
               key={emoji}
+              disabled={pending || draft.length + emoji.length > messageLimit}
               onClick={() => {
-                setDraft((value) => (value + emoji).slice(0, 250));
+                setDraft((value) =>
+                  value.length + emoji.length <= messageLimit
+                    ? value + emoji
+                    : value,
+                );
                 togglePicker(false);
                 input.current?.focus();
               }}
@@ -209,8 +222,11 @@ export function Fans() {
             aria-label="Fan message"
             ref={input}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={250}
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft(() => value);
+            }}
+            maxLength={messageLimit}
             placeholder="Write a message…"
             disabled={pending || status !== "Live"}
           />
@@ -225,6 +241,9 @@ export function Fans() {
         <button onClick={() => gate("fans")} disabled={!ready}>
           Sign in to chat
         </button>
+      )}
+      {historyUnavailable && (
+        <p role="status">Chat history is temporarily unavailable.</p>
       )}
       {notice && <p role="status">{notice}</p>}
     </section>

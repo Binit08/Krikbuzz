@@ -1,4 +1,5 @@
 "use client";
+import { tabStorage } from "./storage";
 import {
   type Ball,
   LiveProvider,
@@ -103,22 +104,42 @@ function Score() {
   );
 }
 
-function Radio() {
+function useLiveRadio(enabled: boolean) {
   const { balls } = useLive();
-  const latest = balls.at(-1);
-  const [language, changeLanguage] = usePref("language", "0");
+  const latest = enabled ? balls.at(-1) : undefined;
+  const [language, changeLanguage] = usePref("language", "0", enabled);
+  const [volume] = usePref("volume", "80", enabled);
   const [listening, setListening] = useState(false);
   const lastSpoken = useRef(0);
-  const { active: playing, label, play, stop } = useRadioPlayback(0.8);
+  const { active, failed, label, play, stop } = useRadioPlayback(
+    Number(volume) / 100,
+    enabled,
+  );
   useEffect(() => {
-    if (!listening || !latest || playing || lastSpoken.current === latest.seq)
+    if (!enabled) {
+      setListening(false);
+      lastSpoken.current = 0;
+      stop();
+    } else if (failed) {
+      setListening(false);
+    }
+  }, [enabled, failed, stop]);
+  useEffect(() => {
+    if (
+      !listening ||
+      !latest ||
+      active ||
+      failed ||
+      lastSpoken.current === latest.seq
+    )
       return;
     lastSpoken.current = latest.seq;
     play(latest, language);
-  }, [language, latest, listening, play, playing]);
+  }, [language, latest, listening, play, active, failed]);
 
+  const playing = active || (listening && !failed);
   function toggle() {
-    if (listening || playing) {
+    if (playing) {
       setListening(false);
       lastSpoken.current = 0;
       stop();
@@ -128,30 +149,35 @@ function Radio() {
       play(latest, language);
     }
   }
+  return { latest, language, changeLanguage, playing, label, toggle };
+}
+
+function Radio({
+  latest,
+  language,
+  changeLanguage,
+  playing,
+  label,
+  toggle,
+}: ReturnType<typeof useLiveRadio>) {
   return (
     <section className="panel radio">
       <div className="row">
         <button
           className="round"
-          aria-label={
-            listening || playing ? "Stop commentary" : "Start live commentary"
-          }
+          aria-label={playing ? "Stop commentary" : "Start live commentary"}
           onClick={toggle}
           disabled={!latest}
         >
-          {listening || playing ? <Square /> : <Play />}
+          {playing ? <Square /> : <Play />}
         </button>
         <div>
           <h3>Krikbuzz Radio</h3>
           <small>
-            {label ||
-              (listening ? "Listening for next ball" : "Latest delivery")}
+            {label || (playing ? "Listening for next ball" : "Latest delivery")}
           </small>
         </div>
-        <AudioLines
-          size={32}
-          className={listening || playing ? "playing" : ""}
-        />
+        <AudioLines size={32} className={playing ? "playing" : ""} />
       </div>
       <label className="language">
         Commentary language
@@ -180,7 +206,7 @@ function Prediction() {
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState({ key: "", text: "" });
   useEffect(() => {
-    const draft = sessionStorage.getItem("kb:prediction-draft");
+    const draft = tabStorage.getItem("kb:prediction-draft");
     if (!draft) return;
     const [cycle, innings, over, bucket] = draft.split(":");
     if (["0-5", "6-10", "11+"].includes(bucket))
@@ -201,8 +227,7 @@ function Prediction() {
   const previous = picks.find((pick) => pick.status !== "pending");
   async function submit() {
     if (!user) {
-      if (bucket)
-        sessionStorage.setItem("kb:prediction-draft", key + ":" + bucket);
+      if (bucket) tabStorage.setItem("kb:prediction-draft", key + ":" + bucket);
       gate("fans");
       return;
     }
@@ -222,7 +247,7 @@ function Prediction() {
         },
       );
       setSubmitted({ ...prediction, userId: user.id });
-      sessionStorage.removeItem("kb:prediction-draft");
+      tabStorage.removeItem("kb:prediction-draft");
       refresh();
     } catch (error) {
       setResult({
@@ -282,8 +307,8 @@ function Prediction() {
         </>
       )}
       <small>
-        10 pts for exact score · 3 pts for adjacent bracket · Incomplete overs
-        void
+        10 pts for the correct range · 3 pts for an adjacent range · Incomplete
+        overs void
       </small>
       {result.key === key && <p role="alert">{result.text}</p>}
       {previous && (
@@ -306,44 +331,97 @@ export default function Page() {
   );
 }
 
+function Delivery({
+  ball,
+  feed,
+  showInnings,
+  overBreak,
+  selected,
+}: {
+  ball: Ball;
+  feed: Ball[];
+  showInnings: boolean;
+  overBreak?: boolean;
+  selected: boolean;
+}) {
+  return (
+    <div
+      className={"delivery" + (overBreak ? " overBreak" : "")}
+      id={"ball-" + ball.seq}
+      aria-current={selected ? "true" : undefined}
+    >
+      <strong className={ballMarkClass(ball)}>{ballMark(ball)}</strong>
+      <div>
+        <h3>{deliveryLabel(ball, feed)}</h3>
+        {showInnings && (
+          <small>
+            Match {ball.cycle} · Innings {ball.innings}
+          </small>
+        )}
+        <small className="deliveryNames">
+          {ball.bowler} to {ball.batsman}
+        </small>
+        <p>{ballCommentary(ball)}</p>
+      </div>
+    </div>
+  );
+}
+
 function Match() {
-  const { match, balls, status, missed } = useLive();
+  const { match, balls, status, missed, retainHistory } = useLive();
   const [selectedBall, setSelectedBall] = useState<number | null>(null);
   const [archive, setArchive] = useState<{ seq: number; ball?: Ball }>();
   const [earlierBalls, setEarlierBalls] = useState<Ball[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [historyError, setHistoryError] = useState("");
-  const [historyExhausted, setHistoryExhausted] = useState(false);
   const [mobileFeed, setMobileFeed] = useState(false);
   const feedContainerRef = useRef<HTMLDivElement>(null);
   const feedSentinelRef = useRef<HTMLDivElement>(null);
-  const loadingOlderRef = useRef(false);
-  const goLiveAfterRender = useRef(false);
+  const historyRequest = useRef<AbortController | null>(null);
   const scrolledBall = useRef<number | null>(null);
-  const visibleBall = balls.find((ball) => ball.seq === selectedBall);
-  const archivalBall = archive?.seq === selectedBall ? archive.ball : undefined;
-  const feed = useMemo(() => {
-    const unique = new Map<number, Ball>();
-    for (const ball of [
-      ...earlierBalls,
-      ...balls,
-      ...(archivalBall ? [archivalBall] : []),
-    ])
-      unique.set(ball.seq, ball);
-    return [...unique.values()].sort((first, second) => first.seq - second.seq);
-  }, [earlierBalls, balls, archivalBall]);
+  const returningToLive = useRef(false);
+  const feed = useMemo(() => earlierBalls.concat(balls), [earlierBalls, balls]);
   const newestFirstFeed = feed.slice().reverse();
   const oldestSequence = feed[0]?.seq ?? 0;
-  const hasOlderHistory = oldestSequence > 1 && !historyExhausted;
+  const hasOlderHistory = oldestSequence > 1;
+  const visibleBall = feed.find((ball) => ball.seq === selectedBall);
+  const archivalBall = archive?.seq === selectedBall ? archive.ball : undefined;
   const [tab, setTab] = useState(0);
+  const [linkedInnings, setLinkedInnings] = useState<number>();
   const [panel, setPanel] = useState("");
   const [query, search] = useState("");
   const modal = useRef<HTMLDialogElement>(null);
   const [view, select] = useState<View | null>(null);
+  const liveRadio = useLiveRadio(!view && tab === 0);
+  const { user } = useSession();
+  const [chatDraft, setChatDraft] = useState<{
+    userId: number;
+    text: string;
+  }>();
+  const draft = chatDraft?.userId === user?.id ? (chatDraft?.text ?? "") : "";
+  useEffect(() => {
+    setChatDraft((saved) => (saved?.userId === user?.id ? saved : undefined));
+  }, [user?.id]);
   const sections = ["Live", "Scorecard", "Stats", "Fans", "Home"];
+  const resetHistory = useCallback(() => {
+    historyRequest.current?.abort();
+    historyRequest.current = null;
+    setLoadingOlder(false);
+    setHistoryError("");
+    setEarlierBalls([]);
+    retainHistory(null);
+  }, [retainHistory]);
+
+  useEffect(() => {
+    if (view || tab !== 0) resetHistory();
+  }, [view, tab, resetHistory]);
+
   const loadOlder = useCallback(async () => {
-    if (!hasOlderHistory || loadingOlderRef.current) return;
-    loadingOlderRef.current = true;
+    if (!hasOlderHistory || historyRequest.current) return;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    // Start retaining before the request so deliveries arriving in flight survive.
+    retainHistory(balls);
     setLoadingOlder(true);
     setHistoryError("");
     try {
@@ -353,26 +431,26 @@ function Match() {
       });
       const { balls: page } = await requestJson<{ balls: Ball[] }>(
         "/api/matches/demo/balls?" + params,
+        { signal: controller.signal },
       );
-      setEarlierBalls((current) => {
-        const bySequence = new Map(current.map((ball) => [ball.seq, ball]));
-        for (const ball of page) bySequence.set(ball.seq, ball);
-        return [...bySequence.values()].sort(
-          (first, second) => first.seq - second.seq,
-        );
-      });
-      if (page.length < FEED_PAGE_SIZE) setHistoryExhausted(true);
+      if (controller.signal.aborted) return;
+      if (!page.length || page.at(-1)?.seq !== oldestSequence - 1)
+        throw new Error("Earlier deliveries could not be loaded.");
+      setEarlierBalls((current) => page.concat(current));
     } catch (error) {
-      setHistoryError(
-        error instanceof Error
-          ? error.message
-          : "Earlier deliveries could not be loaded.",
-      );
+      if (!controller.signal.aborted)
+        setHistoryError(
+          error instanceof Error
+            ? error.message
+            : "Earlier deliveries could not be loaded.",
+        );
     } finally {
-      loadingOlderRef.current = false;
-      setLoadingOlder(false);
+      if (historyRequest.current === controller) {
+        historyRequest.current = null;
+        setLoadingOlder(false);
+      }
     }
-  }, [hasOlderHistory, oldestSequence]);
+  }, [balls, hasOlderHistory, oldestSequence, retainHistory]);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 960px)");
     const update = () => setMobileFeed(query.matches);
@@ -408,14 +486,6 @@ function Match() {
     tab,
     view,
   ]);
-  const scrollFeedToTop = useCallback(() => {
-    const container = feedContainerRef.current;
-    if (!container) return;
-    if (mobileFeed)
-      container.scrollIntoView({ behavior: "smooth", block: "start" });
-    else container.scrollTo({ top: 0, behavior: "smooth" });
-  }, [mobileFeed]);
-
   const inn = match?.innings.at(-1);
   const players = inn ? [inn.bat[inn.striker], inn.bat[inn.partner]] : [];
   const overNumber = inn ? Math.floor(inn.legal / 6) + 1 : 1;
@@ -428,7 +498,9 @@ function Match() {
   const bowler = inn?.bowl[(overNumber - 1) % inn.bowl.length];
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
-      navigator.serviceWorker.register("/offline.js").catch(() => {});
+      void Promise.resolve()
+        .then(() => navigator.serviceWorker.register("/offline.js"))
+        .catch(() => {});
     function disconnected() {
       location.hash = "offline";
     }
@@ -437,11 +509,13 @@ function Match() {
     function sync() {
       modal.current?.close();
       const key = location.hash.slice(1);
+      const card = /^(scorecard|stats)-([12])$/.exec(key);
+      setLinkedInnings(card ? Number(card[2]) : undefined);
       const evidence = /^ball-(\d+)$/.exec(key);
       scrolledBall.current = null;
       setSelectedBall(evidence ? Number(evidence[1]) : null);
       select(
-        /^result-\d+$/.test(key)
+        /^result-\d+(?:-[12])?$/.test(key)
           ? "results"
           : /^summary-\d+-[12]$/.test(key)
             ? "summary"
@@ -450,10 +524,11 @@ function Match() {
               : null,
       );
       const i = ["live", "scorecard", "stats", "fans", "home"].indexOf(
-        location.hash.slice(1),
+        card?.[1] ?? key,
       );
       setTab(Math.max(i, 0));
-      window.scrollTo(0, 0);
+      if (!returningToLive.current || key !== "live") window.scrollTo(0, 0);
+      returningToLive.current = false;
     }
     sync();
     window.addEventListener("hashchange", sync);
@@ -463,7 +538,7 @@ function Match() {
     };
   }, []);
   useEffect(() => {
-    if (!selectedBall || visibleBall || status !== "Live") return;
+    if (selectedBall === null || visibleBall || status !== "Live") return;
     const controller = new AbortController();
     void requestJson<{ ball: Ball }>(
       "/api/matches/demo/balls/" + selectedBall,
@@ -481,23 +556,9 @@ function Match() {
     if (!selectedBall || scrolledBall.current === selectedBall) return;
     const evidence = document.getElementById("ball-" + selectedBall);
     if (!evidence) return;
-    const container = feedContainerRef.current;
-    if (container && !mobileFeed) {
-      const box = container.getBoundingClientRect();
-      const item = evidence.getBoundingClientRect();
-      container.scrollTo({
-        top:
-          container.scrollTop +
-          item.top -
-          box.top -
-          (container.clientHeight - evidence.clientHeight) / 2,
-        behavior: "smooth",
-      });
-    } else {
-      evidence.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
+    evidence.scrollIntoView({ block: "center", behavior: "instant" });
     scrolledBall.current = selectedBall;
-  }, [selectedBall, visibleBall, archivalBall, mobileFeed]);
+  }, [selectedBall, visibleBall, archivalBall]);
   function open(name: string) {
     if (sections.includes(name) || Object.hasOwn(titles, name.toLowerCase())) {
       modal.current?.close();
@@ -510,18 +571,19 @@ function Match() {
     modal.current?.showModal();
   }
   function goLive() {
-    if (!view && tab === 0) {
-      scrollFeedToTop();
-      return;
+    if (selectedBall !== null) {
+      returningToLive.current = true;
+      location.replace("#live");
+      setArchive(undefined);
     }
-    goLiveAfterRender.current = true;
-    open("Live");
+    resetHistory();
+    requestAnimationFrame(() => {
+      const container = feedContainerRef.current;
+      if (!container) return;
+      container.scrollTop = 0;
+      container.scrollIntoView({ block: "start" });
+    });
   }
-  useEffect(() => {
-    if (!goLiveAfterRender.current || view || tab !== 0) return;
-    goLiveAfterRender.current = false;
-    requestAnimationFrame(scrollFeedToTop);
-  }, [scrollFeedToTop, tab, view]);
   return (
     <>
       <button
@@ -646,53 +708,65 @@ function Match() {
               </div>
               {tab === 0 && (
                 <>
-                  <div className="players">
-                    {players.map(({ name, runs, balls }, i) => (
-                      <div key={name}>
-                        <div>
-                          <h3>
-                            {name} {!i && <mark>STR</mark>}
-                          </h3>
-                          <strong>
-                            {runs} ({balls})
-                          </strong>
-                        </div>
-                        <small>
-                          S/R {balls ? ((100 * runs) / balls).toFixed(1) : "–"}
-                        </small>
+                  {inn && !match?.result && (
+                    <>
+                      <div className="players">
+                        {players.map(({ name, runs, balls }, i) => (
+                          <div key={name}>
+                            <div>
+                              <h3>
+                                {name} {!i && <mark>STR</mark>}
+                              </h3>
+                              <strong>
+                                {runs} ({balls})
+                              </strong>
+                            </div>
+                            <small>
+                              S/R{" "}
+                              {balls ? ((100 * runs) / balls).toFixed(1) : "–"}
+                            </small>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
-                  <section className="over">
-                    <small>This over</small>
-                    <div className="row">
-                      {[
-                        ...currentOver.map(ballMark),
-                        ...Array(
-                          Math.max(
-                            0,
-                            6 - currentOver.filter((ball) => ball.legal).length,
-                          ),
-                        ).fill(""),
-                      ].map((v, i) => (
-                        <span key={i}>{v}</span>
-                      ))}
-                    </div>
-                    <div>
-                      {bowler?.name}
-                      <small>
-                        {bowler &&
-                          [
-                            oversText(bowler.balls),
-                            bowler.maidens,
-                            bowler.runs,
-                            bowler.wickets,
-                          ].join("–")}
-                      </small>
-                    </div>
-                  </section>
+                      <section className="over">
+                        <small>This over</small>
+                        <div className="row">
+                          {currentOver.map((ball) => (
+                            <span
+                              className={ballMarkClass(ball)}
+                              key={ball.seq}
+                            >
+                              {ballMark(ball)}
+                            </span>
+                          ))}
+                          {Array.from(
+                            {
+                              length:
+                                6 -
+                                currentOver.filter((ball) => ball.legal).length,
+                            },
+                            (_, i) => (
+                              <span key={"pending-" + i} aria-hidden="true" />
+                            ),
+                          )}
+                        </div>
+                        <div>
+                          {bowler?.name}
+                          <small>
+                            {bowler &&
+                              [
+                                oversText(bowler.balls),
+                                bowler.maidens,
+                                bowler.runs,
+                                bowler.wickets,
+                              ].join("–")}
+                          </small>
+                        </div>
+                      </section>
+                    </>
+                  )}
                   <div className="mobile">
-                    <Radio />
+                    <Radio {...liveRadio} />
                   </div>
                   <Links to={["radio", "rewind", "summary"]} />
                   {missed && <a href="#rewind">See what you missed</a>}
@@ -700,12 +774,24 @@ function Match() {
                     <h2 id="live-feed-heading">Live feed</h2>
                     <button onClick={goLive}>Go live</button>
                   </div>
-                  {selectedBall &&
+                  {selectedBall !== null &&
                     !visibleBall &&
                     archive?.seq === selectedBall &&
-                    !archivalBall && (
+                    (archivalBall ? (
+                      <section
+                        className="archivedDelivery"
+                        aria-label="Selected delivery"
+                      >
+                        <Delivery
+                          ball={archivalBall}
+                          feed={[archivalBall]}
+                          showInnings
+                          selected
+                        />
+                      </section>
+                    ) : (
                       <p role="status">This delivery is unavailable.</p>
-                    )}
+                    ))}
                   <div
                     className="liveFeed"
                     ref={feedContainerRef}
@@ -716,31 +802,21 @@ function Match() {
                   >
                     {newestFirstFeed.map((ball, index) => {
                       const newer = newestFirstFeed[index - 1];
-                      const overBreak = Boolean(
-                        newer &&
-                        (newer.cycle !== ball.cycle ||
-                          newer.innings !== ball.innings ||
-                          newer.over !== ball.over),
-                      );
+                      const newInnings =
+                        index === 0 ||
+                        newer.cycle !== ball.cycle ||
+                        newer.innings !== ball.innings;
+                      const overBreak =
+                        index > 0 && (newInnings || newer.over !== ball.over);
                       return (
-                        <div
+                        <Delivery
                           key={ball.seq}
-                          className={
-                            "delivery" + (overBreak ? " overBreak" : "")
-                          }
-                          id={"ball-" + ball.seq}
-                        >
-                          <strong className={ballMarkClass(ball)}>
-                            {ballMark(ball)}
-                          </strong>
-                          <div>
-                            <h3>{deliveryLabel(ball, feed)}</h3>
-                            <small className="deliveryNames">
-                              {ball.bowler} to {ball.batsman}
-                            </small>
-                            <p>{ballCommentary(ball)}</p>
-                          </div>
-                        </div>
+                          ball={ball}
+                          feed={feed}
+                          showInnings={newInnings}
+                          overBreak={overBreak}
+                          selected={selectedBall === ball.seq}
+                        />
                       );
                     })}
                     {hasOlderHistory && (
@@ -770,15 +846,35 @@ function Match() {
               {tab === 3 && (
                 <Links to={["leaderboard", "picks", "achievements"]} />
               )}
-              {(tab === 1 || tab === 2) && <Scorecard stats={tab === 2} />}
-              <div hidden={tab !== 3} className="social">
-                <Prediction />
-                <Fans />
-              </div>
+              {(tab === 1 || tab === 2) && (
+                <Scorecard
+                  key={linkedInnings ?? "active"}
+                  stats={tab === 2}
+                  initialInnings={linkedInnings}
+                />
+              )}
+              {tab === 3 && (
+                <div className="social">
+                  <Prediction />
+                  <Fans
+                    draft={draft}
+                    setDraft={(update) => {
+                      if (!user) return;
+                      setChatDraft((saved) => {
+                        if (saved && saved.userId !== user.id) return saved;
+                        return {
+                          userId: user.id,
+                          text: update(saved?.text ?? ""),
+                        };
+                      });
+                    }}
+                  />
+                </div>
+              )}
             </article>
             {tab === 0 && (
               <aside>
-                <Radio />
+                <Radio {...liveRadio} />
                 <div>
                   <Prediction />
                 </div>
@@ -809,12 +905,29 @@ function Match() {
               value={query}
               onChange={(e) => search(e.target.value)}
             />
-            {balls
+            {newestFirstFeed
               .filter((ball) =>
-                ball.commentary.toLowerCase().includes(query.toLowerCase()),
+                (
+                  ball.bowler +
+                  " to " +
+                  ball.batsman +
+                  " " +
+                  ballCommentary(ball)
+                )
+                  .toLowerCase()
+                  .includes(query.toLowerCase()),
               )
               .map((b) => (
-                <p key={b.seq}>{b.commentary}</p>
+                <p key={b.seq}>
+                  <a
+                    href={"#ball-" + b.seq}
+                    onClick={() => modal.current?.close()}
+                  >
+                    {deliveryLabel(b, feed)} · {b.bowler} to {b.batsman}
+                  </a>
+                  {" · "}
+                  {ballCommentary(b)}
+                </p>
               ))}
           </>
         )}

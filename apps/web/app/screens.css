@@ -148,6 +148,19 @@ table {
   width: 100%;
   border-collapse: collapse;
 }
+.tableScroll {
+  overflow-x: auto;
+}
+.tables td,
+.tables th:not(:first-child) {
+  white-space: nowrap;
+}
+.tables p {
+  gap: 10px;
+}
+.tables p b {
+  text-align: right;
+}
 td,
 th {
   text-align: right;
@@ -174,7 +187,7 @@ th small {
   margin: 16px 0;
   padding: 10px 14px;
   font-weight: bold;
-  background: linear-gradient(90deg, var(--lime) 60%, white 60%);
+  background: white;
 }
 .bars {
   display: flex;
@@ -182,21 +195,21 @@ th small {
   gap: 3px;
   height: 115px;
   min-width: 0;
+  overflow-x: auto;
   margin-bottom: 10px;
 }
-.bars span {
-  background: var(--lime);
-  border-radius: 4px 4px 0 0;
-  flex: 1;
-  min-width: 0;
+.overBar {
+  flex: 1 0 17px;
   text-align: center;
   font-size: 11px;
   font-weight: bold;
-  padding-top: 3px;
 }
-.bars span:last-child {
+.overBar > div {
+  background: var(--lime);
+  border-radius: 4px 4px 0 0;
+}
+.overBar:last-child > div {
   background: var(--ink);
-  color: white;
 }
 .social:not([hidden]) {
   align-items: start;

@@ -160,7 +160,12 @@ function Chart() {
       </p>
       {chance !== null && (
         <>
-          <div className="prob">
+          <div
+            className="prob"
+            style={{
+              backgroundImage: `linear-gradient(90deg, var(--lime) ${chance}%, white ${chance}%)`,
+            }}
+          >
             {inn.batting.code} {chance}%{" "}
             <span>
               {inn.fielding.code} {100 - chance}%

@@ -84,7 +84,10 @@ export function Home({ watch }: { watch: () => void }) {
                 <p>
                   <Trophy size={18} /> {result.result}
                 </p>
-                <Links to={["results"]} labels={{ results: "View scorecard" }} />
+                <Links
+                  to={["results"]}
+                  labels={{ results: "View scorecard" }}
+                />
               </>
             ) : (
               <p>No completed matches yet.</p>
@@ -181,15 +184,19 @@ function displayInnings(inn: MatchInnings): Innings {
 }
 
 export function Scorecard({
+  initialInnings,
   stats,
   saved,
 }: {
+  initialInnings?: number;
   stats: boolean;
   saved?: MatchState;
 }) {
   const live = useLive();
   const match = saved ?? live.match;
-  const [selection, setIndex] = useState<number | null>(null);
+  const [selection, setIndex] = useState<number | null>(
+    initialInnings ? initialInnings - 1 : null,
+  );
   if (!match)
     return <p role="status">Scorecard unavailable. Waiting for match data.</p>;
   const index = Math.min(
@@ -197,36 +204,44 @@ export function Scorecard({
     match.innings.length - 1,
   );
   const data = displayInnings(match.innings[index]);
+  const peakOver = Math.max(1, ...data.overs);
   const tables = (
     <div className="tables">
       <section>
         <h3>
           Batting <span>{data.total}</span>
         </h3>
-        <table aria-label={data.team + " batting"}>
-          <thead>
-            <tr>
-              {["Batter", "R", "B", "4s", "6s", "SR"].map((label) => (
-                <th key={label}>{label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.bat.map(([name, out, r, b, f, s]) => (
-              <tr key={name}>
-                <th scope="row">
-                  {name}
-                  <small>{out}</small>
-                </th>
-                <td>{r}</td>
-                <td>{b}</td>
-                <td>{f}</td>
-                <td>{s}</td>
-                <td>{b ? ((100 * r) / b).toFixed(2) : "–"}</td>
+        <div
+          className="tableScroll"
+          tabIndex={0}
+          role="region"
+          aria-label={data.team + " batting scores"}
+        >
+          <table aria-label={data.team + " batting"}>
+            <thead>
+              <tr>
+                {["Batter", "R", "B", "4s", "6s", "SR"].map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.bat.map(([name, out, r, b, f, s]) => (
+                <tr key={name}>
+                  <th scope="row">
+                    {name}
+                    <small>{out}</small>
+                  </th>
+                  <td>{r}</td>
+                  <td>{b}</td>
+                  <td>{f}</td>
+                  <td>{s}</td>
+                  <td>{b ? ((100 * r) / b).toFixed(2) : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p>
           Extras <b>{data.extras}</b>
         </p>
@@ -236,29 +251,36 @@ export function Scorecard({
       </section>
       <section>
         <h3>Bowling</h3>
-        <table aria-label="Bowling">
-          <thead>
-            <tr>
-              {["Bowler", "O", "M", "R", "W", "Econ"].map((label) => (
-                <th key={label}>{label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.bowl.map(([name, b, r, w, maidens]) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>
-                  {Math.floor(b / 6)}.{b % 6}
-                </td>
-                <td>{maidens ?? 0}</td>
-                <td>{r}</td>
-                <td>{w}</td>
-                <td>{b ? ((6 * r) / b).toFixed(2) : "–"}</td>
+        <div
+          className="tableScroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Bowling scores"
+        >
+          <table aria-label="Bowling">
+            <thead>
+              <tr>
+                {["Bowler", "O", "M", "R", "W", "Econ"].map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.bowl.map(([name, b, r, w, maidens]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>
+                    {Math.floor(b / 6)}.{b % 6}
+                  </td>
+                  <td>{maidens ?? 0}</td>
+                  <td>{r}</td>
+                  <td>{w}</td>
+                  <td>{b ? ((6 * r) / b).toFixed(2) : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );
@@ -266,16 +288,36 @@ export function Scorecard({
     <div className="insights">
       <section className="panel">
         <h3>Over-by-over runs</h3>
-        <div className="bars">
-          {data.overs.map((n, i) => (
-            <span key={i} title={"Over " + (i + 1)} style={{ height: n * 7 }}>
-              {n}
-            </span>
-          ))}
-        </div>
-        <small>
-          {data.team} · Overs 1–{data.overs.length}
-        </small>
+        {data.overs.length ? (
+          <>
+            <div
+              className="bars"
+              tabIndex={0}
+              role="region"
+              aria-label={data.team + " runs by over"}
+            >
+              {data.overs.map((runs, i) => (
+                <div className="overBar" key={i}>
+                  <span
+                    aria-label={`Over ${i + 1}, ${runs} runs`}
+                    title={`Over ${i + 1}`}
+                  >
+                    {runs}
+                  </span>
+                  <div
+                    aria-hidden="true"
+                    style={{ height: (90 * runs) / peakOver }}
+                  />
+                </div>
+              ))}
+            </div>
+            <small>
+              {data.team} · Overs 1–{data.overs.length}
+            </small>
+          </>
+        ) : (
+          <p>No completed overs yet.</p>
+        )}
       </section>
       {["Partnerships", "Fall of wickets"].map((title, i) => (
         <section className="panel" key={title}>

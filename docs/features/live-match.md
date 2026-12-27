@@ -13,6 +13,8 @@ Deep links use hash fragments:
 - `#ball-<seq>` selects a delivery, including an older delivery fetched from
   the API when it is outside the in-memory feed.
 - `#result-<cycle>` opens a completed cycle's scorecard.
+- Append `-1` or `-2` to a scorecard, stats or result link to open a specific
+  innings, for example `#scorecard-1`, `#stats-2` or `#result-7-1`.
 - `#summary-<cycle>-<innings>` opens an innings recap.
 
 ## Score and scorecard
@@ -35,9 +37,12 @@ load in batches of 25 as the viewer approaches the history boundary. The
 maximum history page size is 30. On narrow/mobile layouts, the feed returns to
 normal page scrolling.
 
-**Go Live** returns to the newest delivery. A delivery anchor can be opened
-from Ask evidence, notifications, or search. The client keeps a bounded live
-window in memory and requests older history only when needed.
+**Go Live** returns to the newest delivery and releases paged history. A delivery
+anchor from Ask, notifications or search highlights the selected ball. Older
+selections appear above the feed so loading history still continues in order.
+The live window and offline cache hold up to 60 deliveries. While older pages
+are open, the viewer also keeps the intervening deliveries until leaving Live
+or choosing Go live.
 
 Delivery events distinguish legal balls, wides, no-balls, byes, leg byes,
 boundaries, and wickets. An over separator appears at completed-over
