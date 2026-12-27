@@ -137,7 +137,8 @@ test(
     await enqueuePush(pool, ball);
     await enqueuePush(pool, { ...ball, seq: 11, wicket: null });
     const received = [];
-    await deliverPush(pool, async (subscription, body) => {
+    await deliverPush(pool, async (subscription, body, options) => {
+      assert.equal(Object.hasOwn(options, "topic"), false);
       received.push({ subscription, body: JSON.parse(body) });
       throw Object.assign(new Error("expired"), { statusCode: 410 });
     });

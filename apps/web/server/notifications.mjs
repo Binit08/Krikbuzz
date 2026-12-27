@@ -119,13 +119,13 @@ export async function deliverPush(pool, send = sendNotification) {
         await send(subscription, JSON.stringify(body), {
           timeout: 8000,
           TTL: 600,
-          topic: "wicket-" + seq,
           vapidDetails: {
             subject: process.env.VAPID_SUBJECT,
             publicKey: process.env.VAPID_PUBLIC_KEY,
             privateKey: process.env.VAPID_PRIVATE_KEY,
           },
         });
+        console.info("Push provider accepted", new URL(endpoint).hostname);
       } catch (error) {
         if ([404, 410].includes(error.statusCode)) {
           await pool.query("DELETE FROM push_subscriptions WHERE endpoint=$1", [
