@@ -26,7 +26,7 @@ export function AudioPage({ view }: { view: View }) {
   const { match, balls, missed, status } = useLive();
   const rewind = view === "rewind";
   const settings = view === "settings";
-  const { play, stop, active, label } = useRadioPlayback(
+  const { play, stop, active, failed, label } = useRadioPlayback(
     Number(volume) / 100,
     !rewind,
   );
@@ -103,11 +103,21 @@ export function AudioPage({ view }: { view: View }) {
   }, [rewind, from, to, status]);
 
   useEffect(() => {
-    if (!playing || !latest || active || lastSpoken.current === latest.seq)
+    if (failed) setPlaying(false);
+  }, [failed]);
+
+  useEffect(() => {
+    if (
+      !playing ||
+      !latest ||
+      active ||
+      failed ||
+      lastSpoken.current === latest.seq
+    )
       return;
     lastSpoken.current = latest.seq;
     play(latest, language);
-  }, [playing, latest, language, active, play]);
+  }, [playing, latest, language, active, failed, play]);
 
   function toggle() {
     if (rewind) {

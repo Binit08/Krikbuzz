@@ -92,7 +92,8 @@ export function useRadioPlayback(volume: number, enabled = true) {
   return {
     play,
     stop,
-    active: !!clip,
+    active: clip === "buffering" || clip === "playing",
+    failed: clip === "unavailable",
     label:
       clip === "buffering"
         ? "Buffering audio clip…"
