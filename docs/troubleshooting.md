@@ -62,6 +62,20 @@ Push, and the user granted notification permission. On iOS/iPadOS, install the
 site to the Home Screen and open it there. A missing VAPID public key causes the
 UI to report push unavailable.
 
+## No wicket notification appears
+
+- Open Krikbuzz on the affected device and check that **Notifications** shows
+  **Disable alerts**. If it shows **Allow alerts**, select it and grant permission.
+- Check the browser's site permissions for Krikbuzz and the computer's
+  notification settings for that browser. Check whether **Do Not Disturb**
+  or **Focus** is suppressing banners.
+- Leave the browser running in the background and wait for a new wicket.
+  Earlier wickets appear in the **Match inbox**.
+
+Operators can check the Railway logs for `Push provider accepted` and
+`Push delivery failed`. Provider acceptance confirms that the push service
+received the request. The device controls whether a banner appears.
+
 ## Offline view has no snapshot or stale score
 
 Open the app online and wait until the connection status is Live so the client

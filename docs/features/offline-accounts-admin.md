@@ -32,13 +32,28 @@ Wicket alerts use the browser's Web Push API and require:
 3. Granted notification permission.
 4. Server configuration for all three VAPID settings.
 
-On iOS/iPadOS, install the site to the Home Screen and open it there before
-enabling push. Alerts link back to the delivery. Users can disable alerts from
-the same screen; expired push endpoints are removed by the server.
+### Desktop browsers
 
-The match inbox lists recent wickets even when push is unavailable. Push
-delivery is best-effort and may be delayed or rejected by the browser's push
-service.
+1. Open Krikbuzz in Chrome, Edge, or Firefox on your computer and sign in.
+2. Select the **Notifications** bell, then **Allow alerts**. Allow
+   notifications when the browser prompts you.
+3. Keep the browser running, minimize it, and wait for the next wicket to
+   check for a desktop notification. Selecting the notification opens the
+   delivery.
+
+Enable alerts separately in each browser profile where you want them.
+Permission granted on a phone does not carry over to a desktop browser.
+
+### Phones and tablets
+
+On Android, open Krikbuzz in Chrome and follow the same steps from the bell.
+On iPhone or iPad, use Safari's **Add to Home Screen** option, then open
+Krikbuzz from its Home Screen icon before enabling alerts.
+
+Select **Disable alerts** on the same screen to unsubscribe. The **Match
+inbox** shows recent wickets even when device notifications are off. Only
+new wickets trigger alerts after you subscribe. If a banner is missing, see
+[notification troubleshooting](../troubleshooting.md#no-wicket-notification-appears).
 
 ## Profile and roles
 
