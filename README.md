@@ -1,10 +1,35 @@
 # Krikbuzz Live
 
-A simulated T20 match centre with a live scorecard, reconnect replay, fan predictions, chat, commentary, voice questions, analysis, and wicket alerts.
+[![Krikbuzz checks](https://github.com/Binit08/Krikbuzz/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Binit08/Krikbuzz/actions/workflows/checks.yml)
+
+**[Watch the live demo](https://krikbuzz-web-production.up.railway.app/#live)** · [Match history](https://krikbuzz-web-production.up.railway.app/#history) · [Documentation](docs/index.md) · [API reference](docs/api-reference.md)
+
+Follow a simulated India–Australia T20 match, ball by ball. Rewind a wicket while the score keeps moving, predict the next over, or ask who scored the most runs and check the answer against the scorecard.
+
+[![Krikbuzz live match showing India batting, the current over, Radio and a prediction card](docs/images/live-match.png)](https://krikbuzz-web-production.up.railway.app/#live)
+
+The simulator uses the [24 June 2024 playing XIs](https://www.cricketworld.com/cricket/australia-vs-india/match/players/72877). It generates scores, bowling rotations and results, then automatically starts the next match.
+
+## Try it in a minute
+
+| Open | What to try |
+| --- | --- |
+| [Live](https://krikbuzz-web-production.up.railway.app/#live) | Scroll back through commentary, open a delivery and choose **Go live** to catch up. |
+| [Match history](https://krikbuzz-web-production.up.railway.app/#history) | Pick a completed match and compare the two innings. |
+| [Ask](https://krikbuzz-web-production.up.railway.app/#ask) | Sign in and ask “Who is the top scorer?” Follow the evidence link to the right innings. |
+| Predictions | Sign in and pick a runs range before the first ball of the over. An exact pick earns 10 points and an adjacent pick earns 3. |
+
+Guests can watch without an account. The [public judge login](https://krikbuzz-web-production.up.railway.app/#judge-login) displays shared demo credentials. Its pause, resume and step controls affect everyone watching.
+
+## How the live feed works
+
+The Node.js server commits each delivery to PostgreSQL before broadcasting it over WebSockets. Every ball has a sequence number. When a browser reconnects, it sends the last number it saw so the server can replay missing deliveries in order. Redis helps wake other replicas.
+
+The Next.js client keeps the latest scorecard in IndexedDB for offline viewing. With browser storage blocked, the app still works online, but session changes and preferences can be lost on reload.
 
 ## Run locally
 
-Use Node.js 24+ and npm. From the repository root, start the local PostgreSQL 17 and Redis 8 services with Docker Compose. They listen on loopback only. The example database credentials are for local use only.
+Use **Node.js 24+**, npm and Docker Compose. From the repository root, start the local PostgreSQL 17 and Redis 8 services with Docker Compose. They listen on loopback only. The example database credentials are for local use only.
 
 ```sh
 docker compose -f compose.local.yaml up -d --wait
@@ -14,20 +39,36 @@ cp -n .env.example .env
 npm run dev
 ```
 
-The example connection strings match Compose. For existing services, set `DATABASE_URL` and `REDIS_URL` in `apps/web/.env`. The application creates its tables and starts the `demo` match on startup. Run `docker compose -f compose.local.yaml stop` from the repository root to stop both local services and retain match data. Open `http://localhost:3000` for a guest session. Sign up for a fan account to predict, chat, or send questions.
+The example connection strings match Compose. For existing services, set `DATABASE_URL` and `REDIS_URL` in `apps/web/.env`. The application creates its tables and starts the `demo` match on startup. Run `docker compose -f compose.local.yaml stop` from the repository root to stop both local services and retain match data. Open [localhost:3000](http://localhost:3000) for a guest session. Sign up for a fan account to predict, chat, or send questions.
 
-To grant admin access to a known account, run `npm run grant-admin -- fan@example.com` from `apps/web` with access to the database. Registration does not control roles.
+For a production build with offline support, run `npm run build && npm start` from `apps/web`.
 
-### Public demo judge login
+## Test the app
 
-The Judge/Admin login screen and the server both provide this shared demo account:
+Run `npm test` in `apps/web` for the core suite. The [testing guide](docs/development.md#integration-and-browser-checks) covers the dedicated test database, Redis and Chrome setup.
 
-- Email: `judge@krikbuzz.invalid`
-- Password: `KrikbuzzJudge2026`
+| Check | Coverage |
+| --- | --- |
+| `npm test` with test services | Scoring across 1,000 simulated matches, API contracts, accounts and replay |
+| `node check.mjs` | 25 views across five widths, feed continuity, history links, fan interactions and session recovery |
+| `node check-live.mjs` | 50 concurrent viewers, delivery order, latency and replay after reconnect |
+| `node check-pwa.mjs` | Install manifest, service worker, local notification and offline scorecard |
 
-Anyone can use this account to view admin diagnostics and pause, resume, or step the simulated match. It is intentionally public and must not be used for access to sensitive data or real systems.
+## Explore the project
 
-Run `npm run build && npm start` to test the production build and service worker. The root Dockerfile provides the same setup for Railway. Set `TRUST_PROXY=1` only behind a proxy that appends the client address to `X-Forwarded-For`. Optionally set `TRUSTED_PROXY_IPS` to a comma-separated exact allowlist of trusted proxy addresses.
+- [Architecture](docs/architecture.md) and [data model](docs/data-model.md) explain how the simulator, database and live feed fit together.
+- [Fan features](docs/features/fan-engagement.md) covers predictions, rankings and chat moderation.
+- [Ask and Radio](docs/features/assistant-media.md) covers voice questions and commentary in English, Hindi and Hinglish.
+- [Configuration](docs/configuration.md) and [Railway deployment](docs/operations.md) cover optional providers, limits and health checks.
+- [Security](docs/security.md) explains roles and the public demo account. [Troubleshooting](docs/troubleshooting.md) covers common failures.
+- [Reference material](reference/README.md) includes the dated verification report.
+
+## AI usage
+
+The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. With a Gemini key and an explicit positive `GEMINI_ASK_DAILY_LIMIT`, unfamiliar questions can be sent to Gemini with the playing XIs for classification. The server accepts only a known calculation or an unambiguous player from the question. Model-written answers and statistics are discarded. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
+
+<details>
+<summary>Provider budgets, latency measurements and device checks</summary>
 
 ## Gemini and notifications
 
@@ -37,7 +78,7 @@ Keep server keys in the ignored `apps/web/.env` file. The example enables a low-
 |---|---:|---|
 | `GEMINI_COMMENTARY_DAILY_LIMIT` | 300 | Cached phrasing remains available. New outcomes use score-based lines |
 | `GEMINI_SUMMARY_DAILY_LIMIT` | 20 | Scorecard highlights remain available |
-| `GEMINI_RADIO_DAILY_LIMIT` | 60 | Existing clips and browser speech remain available |
+| `GEMINI_RADIO_DAILY_LIMIT` | 60 | Existing clips and text commentary remain available |
 | `GEMINI_ASK_DAILY_LIMIT` | 100 | Direct scorecard questions continue to work. Unrecognized wording receives a refusal |
 | `GEMINI_CHAT_DAILY_LIMIT` | 200 | New messages receive HTTP 503 until moderation is available |
 
@@ -45,54 +86,13 @@ The limits apply per database across replicas and reset at UTC midnight. An atte
 
 To enable push, use a matching VAPID key pair and a contact URI such as `mailto:your-address@example.com` for `VAPID_SUBJECT`. Keep the private key stable across deployments. Changing it requires a new subscription.
 
-## Feature behaviour
-
-- The built-in simulator plays two T20 innings, scores extras separately, rotates strike, keeps delivery sequence numbers across cycles, and starts another match automatically.
-- Over predictions stay open until the first delivery, including a wide or no-ball. Exact buckets earn 10 points and adjacent buckets earn 3. Incomplete and unplayed overs are void. Rankings carry across demo matches. The achievement screen calculates exact-pick streaks from up to 100 recent picks, skipping pending and void picks.
-- PostgreSQL stores approved chat and reactions. The rules filter includes English, Hindi and Hinglish checks. Each fan can attempt five chat messages and twenty reactions per ten seconds. Setting `GEMINI_API_KEY` adds model moderation, and provider failures return a retryable error.
-- Ask the Match calculates player scores, bowling economy, partnerships, extras, expensive overs and recent completed-over statistics. It links answers to the scorecard or deliveries and labels hypothetical chases. Score commentary is always available. With Gemini configured, background workers write original commentary and three-highlight recaps, review the prose against scorecard evidence, and retry failed jobs. Radio generates shared, on-demand WAV clips in English, Hindi, and Hinglish. The player falls back to browser speech when clip generation or playback fails. Set `GEMINI_TTS_MODEL` or `GEMINI_TTS_VOICE` to override the defaults.
-- The scorecard is stored in IndexedDB, and the service worker caches the public shell. To enable push, set `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY`. The inbox uses stored wickets. Shot coordinates require a provider that records them.
-- The simulator uses the [24 June 2024 India and Australia playing XIs](https://www.cricketworld.com/cricket/australia-vs-india/match/players/72877). Scores, results and bowling rotations are simulated. Existing matches retain their original rosters through both innings. No licensed feed or fabricated shot coordinates are shown.
-
-## Verification
-
-Create the test database once with `docker compose -f compose.local.yaml exec -T postgres createdb -U postgres krikbuzz_test` from the project root. The browser checks need a running production build.
-
-```sh
-cd apps/web
-npm test
-TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test \
-TEST_REDIS_URL=redis://localhost:6379 npm test
-TEST_ORIGIN=http://localhost:3000 node check.mjs
-```
-
 To explicitly exercise Gemini, run `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test node --env-file=.env check-gemini.mjs` from `apps/web`. This sends up to six real requests using synthetic match and chat data. Add `TEST_ALL_LANGUAGES=1` for two more speech requests in Hindi and Hinglish. It uses separate counters in a temporary schema and can incur provider charges.
-
-Use a dedicated test database. Integration tests create temporary schemas, and the account test creates a temporary user. The browser check uses Chrome, creates a test fan, and tests the production build, including service-worker reload. PostgreSQL and Redis tests are skipped when their URLs are missing.
-
-See the [engineering documentation](docs/index.md) for maintained project guidance and the [API reference](docs/api-reference.md) for public endpoints. The dated verification report is preserved under [reference/](reference/README.md).
-
-## Engineering documentation
-
-The maintained documentation site covers product features, architecture, data, API contracts, configuration, development, deployment, security, and troubleshooting. Its source is in `docs/`, with navigation in `mkdocs.yml`.
-
-```sh
-python3 -m pip install -r requirements-docs.txt
-python3 -m mkdocs serve
-python3 -m mkdocs build --strict
-```
-
-## AI usage
-
-The application’s optional Gemini integration writes grounded commentary and innings highlights, verifies generated claims, synthesizes Radio clips, and reviews chat. Match answers are computed server-side from stored facts. With a Gemini key and an explicit positive `GEMINI_ASK_DAILY_LIMIT`, unfamiliar questions can be sent to Gemini with the playing XIs for classification. The server accepts only a known calculation or an unambiguous player from the question. Model-written answers and statistics are discarded. Implementation and regression tests were developed with Codex assistance. [Gemini speech generation documentation](https://aistudio.google.com/docs/speech-generation)
-
-The [CI workflow](.github/workflows/checks.yml) runs the backend suite, production build, live delivery check and Chrome tests on push and pull request. It needs no external AI keys.
 
 ## Local realtime verification
 
 Start the production build with `HOST=127.0.0.1 PORT=3103 GEMINI_API_KEY='' npm start` after building. In a second terminal under `apps/web`, run `node check-live.mjs`. This check keeps 50 viewers connected for five simulator deliveries and then disconnects one viewer for three deliveries to check replay and live resumption. Keep Redis and PostgreSQL running during the check.
 
-For the public check run `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app node check-live.mjs` from `apps/web`. The default opens 50 sockets together without a WebSocket retry. Use `TEST_RETRY_HANDSHAKE=1` to exercise the app’s retry timing on unopened sockets, up to three retries per viewer on setup and again for the reconnect. It never replaces a connected viewer during measurement. Use `TEST_BALL_COUNT=10` to measure ten balls instead of five. Set `TEST_IP_FAMILY=4` to isolate IPv4 WebSocket connections. Set `TEST_CONNECT_INTERVAL_MS=100` to diagnose staggered connections separately. Timings compare the stored ball timestamp with the receiving machine’s clock and include any clock skew. Any missing, out-of-order or late delivery fails the check.
+For the public check run `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app node check-live.mjs` from `apps/web`. The default opens 50 sockets together and retries incomplete handshakes. Use `TEST_RETRY_HANDSHAKE=0` to disable setup retries. It never replaces a connected viewer during measurement. Use `TEST_BALL_COUNT=10` to measure ten balls instead of five. Set `TEST_IP_FAMILY=4` to isolate IPv4 WebSocket connections. Set `TEST_CONNECT_INTERVAL_MS=100` to diagnose staggered connections separately. Timings compare the stored ball timestamp with the receiving machine’s clock and include any clock skew. Any missing, out-of-order or late delivery fails the check.
 
 ### Reading the latency measurements
 
@@ -103,3 +103,5 @@ Join the `ball_commit` and `ball_broadcast` JSON logs by sequence. The simulator
 Open the site online first and wait for Live. On iOS, use Safari’s Share menu to add the app to the Home Screen, then launch from the icon. On Android, use the browser’s Install option. Reload in airplane mode to check the saved scorecard, then reconnect and check Rewind. For Voice, tap Speak, grant microphone access, review the transcript, submit and choose Read aloud. For alerts, sign in, allow notifications, background the app and open a wicket notification to verify the ball link.
 
 Run `TEST_ORIGIN=https://krikbuzz-web-production.up.railway.app node check-pwa.mjs` in `apps/web` to check recovery from a stalled connection, the install manifest, service worker notification and offline scorecard in a temporary Chrome profile. Chrome injects the test event locally. Carrier connectivity, remote push transport and microphone hardware need separate checks.
+
+</details>
