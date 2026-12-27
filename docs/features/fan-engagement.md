@@ -43,16 +43,26 @@ settled points across demo cycles; tied point totals share a rank.
 
 ## Fan chat
 
-Chat history is public and returns the latest 60 messages. Sending a message
+Chat history is public and returns up to 60 recent messages. Sending a message
 requires authentication and accepts text up to 250 characters. Users may send
 at most five messages per ten seconds and perform at most twenty reactions per
 ten seconds.
 
-The server applies deterministic text checks for empty input, control
-characters, repeated links, and abusive content. When Gemini is configured, it
-also performs moderation. Rejected messages are not saved. If configured
-moderation is unavailable or its daily allowance is exhausted, publication
-fails with a retryable service error rather than bypassing moderation.
+Before publishing a message, the server checks for control characters,
+repeated links, insults, slurs, and threats. The checks cover common English,
+Hindi, and Hinglish abuse, including variants that use spaces, punctuation,
+or number substitutions. Normal match criticism is allowed. Chat history also
+filters messages that match these rules.
+
+The local filter includes a curated copy of the upstream Hindi blocklist.
+Common cricket terms such as `chakke` are excluded from unconditional
+blocking. [LDNOOBW Hindi source](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/blob/165de96d5b3c960a3bf4cd33a38e535648c88504/hi) ·
+[Shutterstock attribution and CC BY 4.0 license](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words/blob/master/README.md)
+
+When Gemini is configured, it reviews the messages that pass these checks.
+Rejected submissions stay out of the chat. If the review service is
+unavailable or its daily allowance is exhausted, the server returns a retryable
+error and leaves the message unpublished.
 
 The reaction API currently supports `🔥` and `🏏`. The composer emoji picker
 can also insert emojis into message text.

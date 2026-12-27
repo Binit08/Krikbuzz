@@ -85,7 +85,7 @@ closed picks with `409`.
 
 | Method | Path | Access | Result |
 |---|---|---|---|
-| `GET` | `/api/matches/:id/chat` | Public; bearer optional | `{messages}` latest 60, including reaction counts. |
+| `GET` | `/api/matches/:id/chat` | Public; bearer optional | `{messages}` with up to 60 recent messages, including reaction counts. |
 | `POST` | `/api/matches/:id/chat` | Bearer | `{message}`, `201`. |
 | `POST` | `/api/matches/:id/chat/:messageId/reactions` | Bearer | `{status:"ok"}`. |
 

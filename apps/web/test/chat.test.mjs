@@ -60,7 +60,12 @@ test(
     ).json();
     assert.equal((await call(chat, { text: "Nice ball" })).status, 401);
     assert.equal((await call(chat, { text: "   " }, token)).status, 400);
-    assert.equal((await call(chat, { text: "Go die" }, token)).status, 422);
+    assert.equal((await call(chat, { text: "bhadve" }, token)).status, 422);
+    assert.equal(
+      (await call(chat, { text: "Maa ki ankh" }, token)).status,
+      422,
+    );
+    assert.equal((await call(chat, { text: "Gend faar" }, token)).status, 422);
     const results = await Promise.all(
       Array.from({ length: 5 }, () =>
         call(chat, { text: "Great bowling!" }, token),
@@ -68,10 +73,14 @@ test(
     );
     assert.deepEqual(
       results.map(({ status }) => status).sort(),
-      [201, 201, 201, 201, 429],
+      [201, 201, 429, 429, 429],
+    );
+    await pool.query(
+      "INSERT INTO chat_messages (user_id, match_id, text) SELECT id, 'demo', unnest($1::text[]) FROM users WHERE email=$2",
+      [["Maa ki ankh", "Gend faar"], "chat@example.test"],
     );
     const { messages } = await (await call(chat)).json();
-    assert.equal(messages.length, 4);
+    assert.equal(messages.length, 2);
     assert.ok(messages.every(({ text }) => text === "Great bowling!"));
     const reaction = chat + "/" + messages[0].id + "/reactions";
     for (let i = 0; i < 2; i++)
@@ -90,14 +99,44 @@ test(
       count: 1,
       mine: true,
     });
+
   },
 );
 
 for (const [text, allowed] of [
   ["क्या शानदार गेंदबाज़ी है!", true],
   ["Kya shot hai yaar!", true],
+  ["The umpire got that wrong. Terrible call.", true],
+  ["Australia are getting killed out there 🏏", true],
+  ["Chahal bowled a maiden. India need 4 off 7.", true],
+  ["Kya gend daali!", true],
+  ["Maa ko match dikhao", true],
+  ["Kya do chakke maare!", true],
+  ["Patakha finish in the last over!", true],
+  ["🔥", true],
   ["तुम मर जाओ", false],
   ["tu mar ja", false],
+  ["you’re an idiot!", false],
+  ["I'll hurt you", false],
+  ["K1LL-Y0URSELF", false],
+  ["f.u.c.k you", false],
+  ["fυck you", false],
+  ["f\u200bu\u200bc\u200bk you", false],
+  ["You're a m0r0n", false],
+  ["तू चूतिया है", false],
+  ["tu ch*tiya hai", false],
+  ["M4darch0d", false],
+  ["bhadve", false],
+  ["kutte... ki aulad", false],
+  ["h4r4mz4de", false],
+  ["k y s", false],
+  ["Maa ki ankh", false],
+  ["Ma ki aankh", false],
+  ["M4a...k1...aankh", false],
+  ["माँ की आँख", false],
+  ["Gend faar", false],
+  ["gaand phaad", false],
+  ["गांड फाड़", false],
   ["https://one.test https://two.test", false],
   ["https://www.example.test/score", true],
   ["\u200b", false],

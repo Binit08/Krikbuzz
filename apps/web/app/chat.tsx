@@ -227,7 +227,7 @@ export function Fans({
               setDraft(() => value);
             }}
             maxLength={messageLimit}
-            placeholder="Write a message…"
+            placeholder="Keep it respectful…"
             disabled={pending || status !== "Live"}
           />
           <button
