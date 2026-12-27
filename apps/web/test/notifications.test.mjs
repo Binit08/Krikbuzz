@@ -9,8 +9,25 @@ import {
   deliverPush,
   enqueuePush,
   pushSchema,
+  pushRejectionReason,
   validEndpoint,
 } from "../server/notifications.mjs";
+
+test("push diagnostics only include known provider error codes", () => {
+  assert.equal(
+    pushRejectionReason('{"reason":"BadWebPushTopic"}'),
+    "BadWebPushTopic",
+  );
+  assert.equal(
+    pushRejectionReason('{"error":{"status":"INVALID_ARGUMENT"}}'),
+    "INVALID_ARGUMENT",
+  );
+  assert.equal(
+    pushRejectionReason('{"reason":"https://web.push.apple.com/private"}'),
+    "unknown",
+  );
+  assert.equal(pushRejectionReason(undefined), "unknown");
+});
 
 test("push subscriptions admit browser endpoints only", () => {
   assert.equal(

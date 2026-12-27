@@ -75,6 +75,34 @@ export async function enqueuePush(db, ball) {
   );
 }
 
+const pushRejectionReasons = new Set([
+  "BadTtl",
+  "BadUrgency",
+  "BadWebPushRequest",
+  "BadWebPushTopic",
+  "VapidPkHashMismatch",
+  "BadAuthorizationHeader",
+  "BadJwtToken",
+  "BadVapidPublicKey",
+  "BadPath",
+  "PayloadTooLarge",
+  "INVALID_ARGUMENT",
+  "UNAUTHENTICATED",
+  "PERMISSION_DENIED",
+  "SENDER_ID_MISMATCH",
+]);
+
+export function pushRejectionReason(body) {
+  try {
+    const result = JSON.parse(body);
+    const reason = result?.reason ?? result?.error?.status;
+    if (pushRejectionReasons.has(reason)) return reason;
+  } catch {
+    // Only known provider codes are safe to include in application logs.
+  }
+  return "unknown";
+}
+
 export async function deliverPush(pool, send = sendNotification) {
   if (!pushEnabled()) return;
   const { rows: jobs } = await pool.query(`
@@ -105,11 +133,14 @@ export async function deliverPush(pool, send = sendNotification) {
           ]);
           return;
         }
+        if (attempts === 1 || attempts >= 3)
+          console.error(
+            "Push delivery failed",
+            Number.isInteger(error.statusCode) ? error.statusCode : "transport",
+            new URL(endpoint).hostname,
+            pushRejectionReason(error.body),
+          );
         if (attempts < 3) return;
-        console.error(
-          "Push delivery failed",
-          error.statusCode ?? error.message,
-        );
       }
       await pool.query("DELETE FROM push_jobs WHERE endpoint=$1 AND seq=$2", [
         endpoint,
