@@ -87,6 +87,7 @@ closed picks with `409`.
 |---|---|---|---|
 | `GET` | `/api/matches/:id/chat` | Public; bearer optional | `{messages}` with up to 60 recent messages, including reaction counts. |
 | `POST` | `/api/matches/:id/chat` | Bearer | `{message}`, `201`. |
+| `DELETE` | `/api/matches/:id/chat/:messageId` | Message author | `{status:"ok"}`. Returns `404` if the message is unavailable to that author. |
 | `POST` | `/api/matches/:id/chat/:messageId/reactions` | Bearer | `{status:"ok"}`. |
 
 Message body: `{"text":"Good bowling!"}`. Text is limited to 250 characters.

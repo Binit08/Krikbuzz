@@ -90,6 +90,31 @@ try {
     .getByRole("button", { name: "Fire reaction", pressed: true })
     .waitFor();
 
+  const guest = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await guest.goto(origin + "/#fans");
+    const guestMessage = guest
+      .locator(".chatLine")
+      .filter({ hasText: chatText });
+    await guestMessage.waitFor();
+    assert.equal(
+      await guestMessage
+        .getByRole("button", { name: "Delete message" })
+        .count(),
+      0,
+    );
+    const deleteButton = chat.getByRole("button", { name: "Delete message" });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await deleteButton.click();
+    assert.ok(await chat.isVisible());
+    page.once("dialog", (dialog) => dialog.accept());
+    await deleteButton.click();
+    await chat.waitFor({ state: "detached" });
+    await guestMessage.waitFor({ state: "detached" });
+  } finally {
+    await guest.close();
+  }
+
   await page.getByLabel("Fan message").fill("Go die");
   await page.getByRole("button", { name: "Send message" }).click();
   await page

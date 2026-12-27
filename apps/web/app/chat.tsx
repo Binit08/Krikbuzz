@@ -28,6 +28,7 @@ export function Fans({
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
   const [picker, togglePicker] = useState(false);
   const [pending, setPending] = useState(false);
+  const [deleting, setDeleting] = useState<number>();
   const [unread, setUnread] = useState(0);
   const [revision, setRevision] = useState(0);
   const lastMessage = useRef(0);
@@ -63,7 +64,7 @@ export function Fans({
                   message.id > previous && message.userId !== user?.id,
               ).length,
           );
-        lastMessage.current = last;
+        lastMessage.current = Math.max(previous, last);
         setMessages(messages);
         setHistoryUnavailable(false);
         if (nearEnd)
@@ -125,6 +126,27 @@ export function Fans({
     }
   }
 
+  async function deleteMessage(message: Message) {
+    if (deleting !== undefined || user?.id !== message.userId) return;
+    if (!window.confirm("Delete this message for everyone?")) return;
+    setDeleting(message.id);
+    setNotice("");
+    try {
+      await request(path + "/" + message.id, { method: "DELETE" });
+      setMessages((current) => current.filter(({ id }) => id !== message.id));
+      setRevision((value) => value + 1);
+      setNotice("Message deleted.");
+      input.current?.focus();
+    } catch (error) {
+      setRevision((value) => value + 1);
+      setNotice(
+        error instanceof Error ? error.message : "Could not delete message.",
+      );
+    } finally {
+      setDeleting(undefined);
+    }
+  }
+
   return (
     <section className="fans" aria-label="Fan chat">
       <div className="fanTitle">
@@ -177,6 +199,16 @@ export function Fans({
                     minute: "2-digit",
                   })}
                 </time>
+                {message.userId === user?.id && (
+                  <button
+                    type="button"
+                    aria-label="Delete message"
+                    disabled={status !== "Live" || deleting !== undefined}
+                    onClick={() => void deleteMessage(message)}
+                  >
+                    {deleting === message.id ? "Deleting…" : "Delete"}
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -67,6 +67,9 @@ error and leaves the message unpublished.
 The reaction API currently supports `🔥` and `🏏`. The composer emoji picker
 can also insert emojis into message text.
 
+Select **Delete** beside one of your own messages and confirm. The message and
+its reactions are removed from the public thread for everyone.
+
 ## Leaderboard and privacy notes
 
 Leaderboard rows expose display names and aggregate points, not email

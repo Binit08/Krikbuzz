@@ -190,10 +190,10 @@ async function limit(pool, user, kind = "message") {
 
 export async function chatRoute(pool, request, response, url) {
   const route = url.pathname.match(
-    /^\/api\/matches\/([^/]+)\/chat(?:\/(\d+)\/reactions)?$/u,
+    /^\/api\/matches\/([^/]+)\/chat(?:\/(\d+)(\/reactions)?)?$/u,
   );
   if (!route) return false;
-  const [, id, messageId] = route;
+  const [, id, messageId, reaction] = route;
   await getMatch(pool, id);
   if (request.method === "GET" && !messageId) {
     const user = request.headers.authorization
@@ -216,7 +216,22 @@ export async function chatRoute(pool, request, response, url) {
     });
     return true;
   }
-  if (request.method !== "POST") return false;
+  if (request.method === "DELETE" && messageId && !reaction) {
+    const user = await requireUser(pool, request);
+    if (Number(messageId) > 2147483647)
+      throw new HttpError(404, "Message unavailable.");
+    await transaction(pool, async (db) => {
+      const result = await db.query(
+        "DELETE FROM chat_messages WHERE match_id=$1 AND id=$2 AND user_id=$3",
+        [id, messageId, user.id],
+      );
+      if (!result.rowCount) throw new HttpError(404, "Message unavailable.");
+      await db.query("SELECT pg_notify('krikbuzz_chat', $1)", [id]);
+    });
+    json(response, { status: "ok" });
+    return true;
+  }
+  if (request.method !== "POST" || (messageId && !reaction)) return false;
   const user = await requireUser(pool, request);
   const body = await readJson(request);
   if (messageId) {
@@ -229,7 +244,7 @@ export async function chatRoute(pool, request, response, url) {
     await limit(pool, user.id, "reaction");
     await transaction(pool, async (db) => {
       const result = await db.query(
-        "SELECT id FROM chat_messages WHERE match_id=$1 AND id=$2",
+        "SELECT id FROM chat_messages WHERE match_id=$1 AND id=$2 FOR KEY SHARE",
         [id, messageId],
       );
       if (!result.rowCount) throw new HttpError(404, "Message unavailable.");

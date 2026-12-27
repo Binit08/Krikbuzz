@@ -410,6 +410,7 @@ th small {
 }
 .metadata {
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 5px;
   margin-top: 6px;
 }

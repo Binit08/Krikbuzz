@@ -41,9 +41,9 @@ test(
     await once(server, "listening");
     const origin = "http://127.0.0.1:" + server.address().port;
     const chat = "/api/matches/demo/chat";
-    async function call(path, body, token) {
+    async function call(path, body, token, method = body ? "POST" : "GET") {
       return fetch(origin + path, {
-        method: body ? "POST" : "GET",
+        method,
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -100,6 +100,55 @@ test(
       mine: true,
     });
 
+    const { token: otherToken } = await (
+      await call("/api/auth/signup", {
+        email: "other-chat@example.test",
+        name: "Another fan",
+        password: "password!2",
+      })
+    ).json();
+    const messagePath = chat + "/" + messages[0].id;
+    assert.equal(
+      (await call(messagePath, undefined, undefined, "DELETE")).status,
+      401,
+    );
+    assert.equal(
+      (await call(messagePath, undefined, otherToken, "DELETE")).status,
+      404,
+    );
+
+    const listener = await pool.connect();
+    try {
+      await listener.query("LISTEN krikbuzz_chat");
+      const [deleted, [event]] = await Promise.all([
+        call(messagePath, undefined, token, "DELETE"),
+        once(listener, "notification", { signal: AbortSignal.timeout(5000) }),
+      ]);
+      assert.equal(deleted.status, 200);
+      assert.equal(event.payload, "demo");
+    } finally {
+      await listener.query("UNLISTEN krikbuzz_chat");
+      listener.release();
+    }
+    const remaining = await (await call(chat)).json();
+    assert.deepEqual(
+      remaining.messages.map(({ id }) => id),
+      [messages[1].id],
+    );
+    const reactions = await pool.query(
+      "SELECT * FROM chat_reactions WHERE message_id=$1",
+      [messages[0].id],
+    );
+    assert.equal(reactions.rowCount, 0);
+    assert.equal(
+      (await call(messagePath, undefined, token, "DELETE")).status,
+      404,
+    );
+    assert.equal(
+      (await call(reaction, { emoji: "🏏", selected: true }, otherToken))
+        .status,
+      404,
+    );
   },
 );
 
