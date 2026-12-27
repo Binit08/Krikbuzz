@@ -50,10 +50,7 @@ test(
       status: "ok",
     });
     assert.equal((await call("/api/me")).status, 401);
-    const judgeLogin = await call(
-      "/api/auth/login",
-      demoJudgeCredentials,
-    );
+    const judgeLogin = await call("/api/auth/login", demoJudgeCredentials);
     assert.equal(judgeLogin.status, 200);
     const { token: judgeToken, user: judgeUser } = await judgeLogin.json();
     assert.equal(judgeUser.role, "admin");
@@ -109,7 +106,8 @@ test(
     assert.equal((await call("/api/me", undefined, secondToken)).status, 401);
     assert.equal((await call("/api/auth/logout", {}, token)).status, 200);
     assert.equal((await call("/api/me", undefined, token)).status, 401);
-    for (let i = 0; i < 11; i++)
+    // The judge login, both signup requests and two fan logins used five attempts.
+    for (let i = 0; i < 10; i++)
       assert.equal(
         (
           await call("/api/auth/login", {
