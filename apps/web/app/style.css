@@ -548,6 +548,10 @@ input {
 .askResponseArea > * + * {
   margin-top: 12px;
 }
+.askAudio {
+  display: block;
+  max-width: 100%;
+}
 .askResponseArea a {
   display: block;
 }

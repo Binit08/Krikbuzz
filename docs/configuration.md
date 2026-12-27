@@ -33,7 +33,7 @@ request per job.
 |---|---|
 | `GEMINI_COMMENTARY_DAILY_LIMIT` | Background delivery commentary. |
 | `GEMINI_SUMMARY_DAILY_LIMIT` | Innings highlight narration. |
-| `GEMINI_RADIO_DAILY_LIMIT` | Generated Radio clips. |
+| `GEMINI_RADIO_DAILY_LIMIT` | Shared limit for generated Radio, Rewind, and Ask audio. |
 | `GEMINI_ASK_DAILY_LIMIT` | Classification of unfamiliar Ask questions. |
 | `GEMINI_CHAT_DAILY_LIMIT` | Model chat moderation. |
 

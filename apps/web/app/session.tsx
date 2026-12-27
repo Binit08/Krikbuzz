@@ -20,7 +20,11 @@ type SessionContext = {
   signIn: (session: Session) => void;
   signOut: () => Promise<void>;
   gate: (destination: string) => void;
-  request: <T>(path: string, init?: RequestInit) => Promise<T>;
+  request: <T>(
+    path: string,
+    init?: RequestInit,
+    decode?: (response: Response) => Promise<T>,
+  ) => Promise<T>;
 };
 const Context = createContext<SessionContext | null>(null);
 
@@ -37,6 +41,7 @@ export async function requestJson<T>(
   path: string,
   init: RequestInit = {},
   token?: string,
+  decode?: (response: Response) => Promise<T>,
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body) headers.set("Content-Type", "application/json");
@@ -48,10 +53,11 @@ export async function requestJson<T>(
     mode: "same-origin",
     redirect: "error",
   });
-  const body = await response.json();
-  if (!response.ok)
-    throw new ApiError(response.status, body.error || "Request failed.");
-  return body;
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(response.status, body?.error || "Request failed.");
+  }
+  return decode ? decode(response) : response.json();
 }
 
 const storageKey = "kb:session";
@@ -135,9 +141,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     location.hash = "login";
   }
 
-  async function request<T>(path: string, init?: RequestInit) {
+  async function request<T>(
+    path: string,
+    init?: RequestInit,
+    decode?: (response: Response) => Promise<T>,
+  ) {
     try {
-      return await requestJson<T>(path, init, session?.token);
+      return await requestJson<T>(path, init, session?.token, decode);
     } catch (error) {
       if (
         error instanceof ApiError &&

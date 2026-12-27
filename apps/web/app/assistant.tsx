@@ -13,6 +13,7 @@ const prompts = [
 type Answer = {
   cycle: number;
   answer: string;
+  speechToken?: string;
   evidence: { label: string; href: string }[];
 };
 type Listener = {
@@ -23,6 +24,101 @@ type Listener = {
   onerror: (event: { error: string }) => void;
   onend: () => void;
 };
+function AskNarration({ answer, speechToken }: Answer) {
+  const { request } = useSession();
+  const { speak, state, stop } = useSpeech();
+  const [clip, setClip] = useState<Blob>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const player = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    const audio = player.current;
+    if (!clip || !audio) return;
+    const url = URL.createObjectURL(clip);
+    audio.src = url;
+    // Native controls also allow playback if autoplay is denied.
+    void audio.play().catch(() => {});
+    return () => {
+      audio.pause();
+      audio.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+  }, [clip]);
+
+  async function readAloud() {
+    if (pending.current) return;
+    if (!speechToken) {
+      setError("Gemini voice is unavailable.");
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    stop();
+    setLoading(true);
+    setError("");
+    try {
+      const audio = await request(
+        "/api/matches/demo/ask/audio",
+        {
+          method: "POST",
+          body: JSON.stringify({ token: speechToken }),
+          signal: controller.signal,
+        },
+        (response) => response.blob(),
+      );
+      if (!controller.signal.aborted) setClip(audio);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setError(
+          error instanceof Error
+            ? error.message
+            : "Gemini voice is unavailable.",
+        );
+    } finally {
+      pending.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      {clip ? (
+        <audio
+          className="askAudio"
+          ref={player}
+          controls
+          aria-label="Gemini answer audio"
+          onError={() => {
+            setClip(undefined);
+            setError("Gemini audio could not play.");
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => void readAloud()}
+          disabled={loading}
+        >
+          <Volume2 size={18} />{" "}
+          {loading ? "Generating Gemini audio…" : "Read aloud"}
+        </button>
+      )}
+      {error && (
+        <>
+          <p role="status">{error}</p>
+          <button type="button" onClick={() => speak(answer)}>
+            {state === "Playing" ? "Stop browser voice" : "Use browser voice"}
+          </button>
+          {state && state !== "Playing" && <small role="status">{state}</small>}
+        </>
+      )}
+    </>
+  );
+}
+
 export function Ask({
   voice,
   compact = false,
@@ -38,7 +134,6 @@ export function Ask({
     [question, submit] = useState(""),
     [status, set] = useState("");
   const rec = useRef<Listener | null>(null);
-  const { speak, state } = useSpeech();
   const askPage = !voice && !compact;
   useEffect(
     () => () => {
@@ -215,9 +310,7 @@ export function Ask({
                 {response && (
                   <>
                     <p>{response.answer}</p>
-                    <button onClick={() => speak(response.answer)}>
-                      <Volume2 size={18} /> {state || "Read aloud"}
-                    </button>
+                    <AskNarration {...response} />
                     {response.evidence.map(({ label, href }) => (
                       <a href={evidenceLink(href)} key={href}>
                         View {label} →
@@ -329,9 +422,7 @@ export function Ask({
           {response && (
             <>
               <p>{response.answer}</p>
-              <button onClick={() => speak(response.answer)}>
-                <Volume2 size={18} /> {state || "Read aloud"}
-              </button>
+              <AskNarration {...response} />
               {response.evidence.map(({ label, href }) => (
                 <a href={evidenceLink(href)} key={href}>
                   View {label} →

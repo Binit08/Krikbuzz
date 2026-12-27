@@ -184,11 +184,48 @@ export async function checkControls(page, go, origin) {
     await page.getByLabel("Editable transcript").inputValue(),
     "What is the score?",
   );
+  const clip = sampleWav();
+  const answerAudio = "**/api/matches/demo/ask/audio";
+  await page.route("**/api/matches/demo/ask", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), speechToken: "test-speech-token" },
+    });
+  });
+  await page.route(answerAudio, (route) => {
+    assert.deepEqual(route.request().postDataJSON(), {
+      token: "test-speech-token",
+    });
+    assert.match(route.request().headers().authorization, /^Bearer /);
+    return route.fulfill({ contentType: "audio/wav", body: clip });
+  });
   await page
     .locator(".flow form")
     .getByRole("button", { name: "Ask", exact: true })
     .click();
   await button("Read aloud").click();
+  await page.waitForFunction(() => {
+    const audio = document.querySelector(
+      'audio[aria-label="Gemini answer audio"]',
+    );
+    return audio?.readyState >= 2 && audio.currentSrc.startsWith("blob:");
+  });
+  assert.equal(await page.evaluate(() => window.lastSpokenCheck), undefined);
+  await page.unroute(answerAudio);
+  await page.route(answerAudio, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: "Gemini voice is temporarily unavailable." },
+    }),
+  );
+  await page
+    .locator(".flow form")
+    .getByRole("button", { name: "Ask", exact: true })
+    .click();
+  await button("Read aloud").click();
+  await wait("Gemini voice is temporarily unavailable.");
+  await button("Use browser voice").click();
   await page.waitForFunction(() => !!window.lastSpokenCheck);
   for (const name of [
     "What is the required run rate?",
@@ -200,7 +237,8 @@ export async function checkControls(page, go, origin) {
     await button("Read aloud").waitFor();
   }
 
-  const clip = sampleWav();
+  await page.unroute(answerAudio);
+  await page.unroute("**/api/matches/demo/ask");
   let mediaRequests = 0;
   await page.route("**/api/matches/demo/radio", (route) =>
     route.fulfill({ json: { streaming: true } }),

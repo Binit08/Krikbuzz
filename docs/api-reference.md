@@ -98,7 +98,8 @@ Reaction body: `{"emoji":"🔥","selected":true}`. Supported reaction values are
 
 | Method | Path | Access | Result |
 |---|---|---|---|
-| `POST` | `/api/matches/:id/ask` | Bearer | `{answer,evidence}`. |
+| `POST` | `/api/matches/:id/ask` | Bearer | `{answer,evidence,cycle}` with a short-lived `speechToken` when Gemini is configured. |
+| `POST` | `/api/matches/:id/ask/audio` | Bearer | Accepts `{token}` from the same fan's Ask response and returns `audio/wav`. |
 | `GET` | `/api/matches/:id/summary?innings=1&cycle=1` | Public | Three scorecard-grounded highlights and source state. |
 | `GET` | `/api/matches/:id/analytics` | Public | `{match}` current projection for analytics. |
 | `POST` | `/api/matches/:id/what-if` | Public | `{needed,remaining,requiredRate,hypothetical:true}`. |

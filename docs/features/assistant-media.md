@@ -55,9 +55,11 @@ recaps use separate writing and review jobs, each with its own attempt budget.
 ## Voice assistant
 
 The browser Speech Recognition API can turn speech into an editable question.
-The user reviews the transcript before submitting it. Browser Speech Synthesis
-reads the returned answer. Microphone and speech features depend on browser
-support and permissions; text input remains available.
+The user reviews the transcript before submitting it. **Read aloud** uses the
+configured Gemini voice to narrate the stored-scorecard answer in English.
+It generates audio on request and shares the Radio audio allowance. If Gemini
+audio is unavailable, fans can read the answer or select **Use browser voice**.
+Microphone input depends on browser support and permissions.
 
 ## Krikbuzz Radio
 

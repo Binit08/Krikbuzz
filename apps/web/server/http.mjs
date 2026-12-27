@@ -79,10 +79,9 @@ export function securityHeaders(request, response) {
   );
   response.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
   );
-  const trustedProxyIPs = process.env.TRUSTED_PROXY_IPS
-    ?.split(",")
+  const trustedProxyIPs = process.env.TRUSTED_PROXY_IPS?.split(",")
     .map((value) => value.trim())
     .filter(Boolean);
   const proxyTrusted =

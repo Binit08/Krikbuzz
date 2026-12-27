@@ -1,4 +1,4 @@
-import { interpretQuestion } from "./ask.mjs";
+import { askSpeech, askSpeechToken, interpretQuestion } from "./ask.mjs";
 import {
   normalize,
   needsHistory,
@@ -256,14 +256,19 @@ export function scenario(match, runs, balls) {
 
 export async function matchToolsRoute(pool, request, response, url) {
   const route = url.pathname.match(
-    /^\/api\/matches\/([^/]+)\/(ask|summary|rewind|analytics|what-if)$/,
+    /^\/api\/matches\/([^/]+)\/(ask(?:\/audio)?|summary|rewind|analytics|what-if)$/,
   );
   if (!route) return false;
   const [, id, resource] = route;
+  if (resource === "ask/audio") {
+    if (request.method !== "POST") return false;
+    await askSpeech(pool, request, response, id);
+    return true;
+  }
   const row = await getMatch(pool, id);
   const match = current(row);
   if (resource === "ask" && request.method === "POST") {
-    await requireUser(pool, request);
+    const user = await requireUser(pool, request);
     const { question } = await readJson(request);
     const clean = string(question, 250);
     const history = needsHistory(clean)
@@ -285,7 +290,11 @@ export async function matchToolsRoute(pool, request, response, url) {
       if (canonical)
         answer = groundedAnswer(canonical, match, inMatch, history);
     }
-    json(response, { ...answer, cycle: match.cycle });
+    json(response, {
+      ...answer,
+      cycle: match.cycle,
+      speechToken: askSpeechToken(id, user.id, answer.answer),
+    });
   } else if (resource === "summary" && request.method === "GET") {
     const position = url.searchParams.has("innings")
       ? cursor(url.searchParams.get("innings"))

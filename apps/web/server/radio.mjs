@@ -25,7 +25,7 @@ export const radioSchema = `
   );
 `;
 
-export async function synthesizeText(text, language) {
+export async function synthesizeText(text, language, style) {
   const model = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-lite-tts";
   const voice = process.env.GEMINI_TTS_VOICE || "Puck";
   const response = await fetch(
@@ -49,9 +49,10 @@ export async function synthesizeText(text, language) {
                   {
                     type: "speech_metadata",
                     style:
+                      style ??
                       "Perform this as an experienced, lively but natural " +
-                      languages[language] +
-                      " live cricket radio commentator, not a neutral audiobook or newsreader. Vary pace and emphasis: keep dots and singles brisk, then give boundaries and wickets a brighter punch with a brief pause after the key moment. Pronounce player names clearly. Speak only the transcript; add no facts, crowd noise, or exaggerated shouting.",
+                        languages[language] +
+                        " live cricket radio commentator, not a neutral audiobook or newsreader. Vary pace and emphasis: keep dots and singles brisk, then give boundaries and wickets a brighter punch with a brief pause after the key moment. Pronounce player names clearly. Speak only the transcript; add no facts, crowd noise, or exaggerated shouting.",
                   },
                 ],
               },
