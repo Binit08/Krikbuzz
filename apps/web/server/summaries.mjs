@@ -157,7 +157,10 @@ export async function getSummary(db, id, current, cycle, position) {
     title: fact.title,
     detail: written?.[index] ?? fact.detail,
     evidence: written ? fact.detail : null,
-    href: history ? "#result-" + cycle : index === 1 ? "#stats" : "#scorecard",
+    href:
+      (history ? "#result-" + cycle : index === 1 ? "#stats" : "#scorecard") +
+      "-" +
+      position,
   }));
   return {
     cycle,

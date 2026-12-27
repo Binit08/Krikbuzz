@@ -1,5 +1,10 @@
 import { interpretQuestion } from "./ask.mjs";
-import { normalize, needsHistory, scorecardAnswer } from "./questions.mjs";
+import {
+  normalize,
+  needsHistory,
+  scorecardAnswer,
+  scorecardLinks,
+} from "./questions.mjs";
 import { dailyLimit, reserveAttempt } from "./budget.mjs";
 import { getSummary } from "./summaries.mjs";
 import { HttpError, json, readJson, string } from "./http.mjs";
@@ -134,7 +139,7 @@ export function groundedAnswer(question, match, latest, history = []) {
   const calculated = scorecardAnswer(normalized, match, history);
   if (calculated) return calculated;
   const selected = known.find(([, pattern]) => pattern.test(normalized))?.[0];
-  const card = [{ label: "Scorecard", href: "#scorecard" }];
+  const card = scorecardLinks(match);
   if (selected === "rate") {
     if (match.needed === null)
       return {
@@ -182,7 +187,12 @@ export function groundedAnswer(question, match, latest, history = []) {
               " balls",
           )
           .join("; ") + ".",
-      evidence: card,
+      evidence: scorecardLinks(
+        match,
+        match.innings.flatMap(({ bat }, index) =>
+          bat.some((batter) => leaders.includes(batter)) ? [index + 1] : [],
+        ),
+      ),
     };
   }
   if (selected === "score") {
@@ -275,7 +285,7 @@ export async function matchToolsRoute(pool, request, response, url) {
       if (canonical)
         answer = groundedAnswer(canonical, match, inMatch, history);
     }
-    json(response, answer);
+    json(response, { ...answer, cycle: match.cycle });
   } else if (resource === "summary" && request.method === "GET") {
     const position = url.searchParams.has("innings")
       ? cursor(url.searchParams.get("innings"))

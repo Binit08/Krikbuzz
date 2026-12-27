@@ -52,9 +52,27 @@ for (const [q, expected] of [
     assert.match(result.answer, expected);
     assert.ok(result.evidence.length > 0);
     for (const item of result.evidence)
-      assert.match(item.href, /^#(?:scorecard|ball-\d+)$/);
+      assert.match(item.href, /^#(?:scorecard-[12]|ball-\d+)$/);
   });
 }
+test("evidence opens the innings containing each statistic", () => {
+  const links = (question) => ask(question).evidence.map((item) => item.href);
+  assert.deepEqual(links("Who is the top scorer?"), ["#scorecard-1"]);
+  assert.deepEqual(links("How many runs did Head score?"), ["#scorecard-1"]);
+  assert.deepEqual(links("Virat Kohli's score"), ["#scorecard-2"]);
+  assert.deepEqual(links("Which over was the most expensive?"), [
+    "#scorecard-1",
+  ]);
+  assert.deepEqual(links("Who has the best bowling economy?"), [
+    "#scorecard-2",
+  ]);
+  const tied = structuredClone(current);
+  for (const innings of tied.innings) innings.bowl[0].wickets = 2;
+  assert.deepEqual(
+    groundedAnswer("Most wickets", tied).evidence.map((item) => item.href),
+    ["#scorecard-1", "#scorecard-2"],
+  );
+});
 test("100 player, over and unsupported queries use only this match", () => {
   let checked = 0;
   const names = current.innings.flatMap((i) => i.bat);

@@ -1,3 +1,4 @@
+import { tabStorage } from "./storage";
 import { useState, useEffect, useRef } from "react";
 import { Volume2, Mic, ArrowUpRight } from "lucide-react";
 import { Links } from "./explore";
@@ -9,7 +10,11 @@ const prompts = [
   "Who is the top scorer?",
   "What happened on the last ball?",
 ];
-type Answer = { answer: string; evidence: { label: string; href: string }[] };
+type Answer = {
+  cycle: number;
+  answer: string;
+  evidence: { label: string; href: string }[];
+};
 type Listener = {
   lang: string;
   start: () => void;
@@ -97,7 +102,7 @@ export function Ask({
   }
   async function ask(value: string) {
     if (!user) {
-      sessionStorage.setItem("kb:ask-draft", value);
+      tabStorage.setItem("kb:ask-draft", value);
       gate(voice ? "voice" : "ask");
       return;
     }
@@ -113,7 +118,7 @@ export function Ask({
           body: JSON.stringify({ question: value }),
         }),
       );
-      sessionStorage.removeItem("kb:ask-draft");
+      tabStorage.removeItem("kb:ask-draft");
     } catch (error) {
       set(error instanceof Error ? error.message : "Answer unavailable.");
     } finally {
@@ -121,10 +126,15 @@ export function Ask({
     }
   }
   useEffect(() => {
-    const draft = sessionStorage.getItem("kb:ask-draft");
+    const draft = tabStorage.getItem("kb:ask-draft");
     if (draft) edit(draft);
   }, []);
   const inn = match?.innings.at(-1);
+  function evidenceLink(href: string) {
+    if (response?.cycle && match && response.cycle < match.cycle)
+      return href.replace(/^#scorecard-/, "#result-" + response.cycle + "-");
+    return href;
+  }
   return (
     <>
       <section className={compact ? "askCompact" : "tile lilac askCard"}>
@@ -209,7 +219,7 @@ export function Ask({
                       <Volume2 size={18} /> {state || "Read aloud"}
                     </button>
                     {response.evidence.map(({ label, href }) => (
-                      <a href={href} key={href}>
+                      <a href={evidenceLink(href)} key={href}>
                         View {label} →
                       </a>
                     ))}
@@ -218,8 +228,7 @@ export function Ask({
               </>
             ) : (
               <p className="askEmpty">
-                Ask about the score, players, or a specific over—answers appear
-                here.
+                Ask about the score, players, or totals from recent overs.
               </p>
             )}
           </section>
@@ -293,12 +302,23 @@ export function Ask({
           </small>
         )}
         {(!askPage || !question) && <small role="status">{status}</small>}
-        {!askPage && (
-          <Links
-            to={compact ? ["ask"] : [voice ? "ask" : "voice"]}
-            labels={compact ? { ask: "Submit question" } : undefined}
-          />
-        )}
+        {!askPage &&
+          (compact ? (
+            <div className="journeys">
+              <a
+                href="#ask"
+                onClick={() => {
+                  const draft = q.trim();
+                  if (draft) tabStorage.setItem("kb:ask-draft", draft);
+                  else tabStorage.removeItem("kb:ask-draft");
+                }}
+              >
+                Open Ask <ArrowUpRight size={16} />
+              </a>
+            </div>
+          ) : (
+            <Links to={[voice ? "ask" : "voice"]} />
+          ))}
       </section>
       {!askPage && question && (
         <section
@@ -313,7 +333,7 @@ export function Ask({
                 <Volume2 size={18} /> {state || "Read aloud"}
               </button>
               {response.evidence.map(({ label, href }) => (
-                <a href={href} key={href}>
+                <a href={evidenceLink(href)} key={href}>
                   View {label} →
                 </a>
               ))}

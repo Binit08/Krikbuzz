@@ -1,9 +1,16 @@
 // Each intent has a closed grammar and a scorecard calculation. No model-supplied
 // queries or player names are passed to storage.
-const card = (answer) => ({
-  answer,
-  evidence: [{ label: "Scorecard", href: "#scorecard" }],
-});
+export function scorecardLinks(match, positions = [match.active]) {
+  const unique = [...new Set(positions)];
+  return unique.map((position) => ({
+    label:
+      unique.length > 1
+        ? "Scorecard · " + match.innings[position - 1].batting.name
+        : "Scorecard",
+    href:
+      (match.result ? "#result-" + match.cycle : "#scorecard") + "-" + position,
+  }));
+}
 const total = (values) => values.reduce((sum, n) => sum + n, 0);
 const counts = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10 };
 const recent =
@@ -21,6 +28,16 @@ export function normalize(text) {
 }
 export function scorecardAnswer(q, match, history = []) {
   const inn = match.innings.at(-1);
+  const card = (answer, positions) => ({
+    answer,
+    evidence: scorecardLinks(match, positions),
+  });
+  const bowlingInnings = (leaders) =>
+    match.innings.flatMap((innings, index) =>
+      innings.bowl.some((bowler) => leaders.includes(bowler))
+        ? [index + 1]
+        : [],
+    );
   if (q === "current run rate" || q === "what is the current run rate")
     return card(
       inn.legal
@@ -33,16 +50,15 @@ export function scorecardAnswer(q, match, history = []) {
   if (q === "most wickets" || q === "who has taken the most wickets") {
     const bowlers = match.innings.flatMap((i) => i.bowl);
     const best = Math.max(0, ...bowlers.map((b) => b.wickets));
+    const leaders = bowlers.filter((b) => b.wickets === best);
     return card(
       best
-        ? bowlers
-            .filter((b) => b.wickets === best)
-            .map((b) => b.name)
-            .join(", ") +
+        ? leaders.map((b) => b.name).join(", ") +
             " — most wickets in the match (" +
             best +
             ")."
         : "No bowler has taken a wicket yet.",
+      best ? bowlingInnings(leaders) : undefined,
     );
   }
   const player =
@@ -63,10 +79,16 @@ export function scorecardAnswer(q, match, history = []) {
       };
     if (names.length !== 1) return;
     const name = names[0];
-    const b = match.innings
-      .flatMap((i) => i.bat.slice(0, i.next))
-      .find((b) => b.name === name);
-    if (!b) return card(name + " has not batted yet.");
+    const index = match.innings.findIndex((i) =>
+      i.batting.players.includes(name),
+    );
+    const team = match.innings[index];
+    const b = team?.bat.slice(0, team.next).find((b) => b.name === name);
+    if (!b)
+      return card(
+        name + " has not batted yet.",
+        team ? [index + 1] : undefined,
+      );
     return card(
       name +
         " has " +
@@ -78,6 +100,7 @@ export function scorecardAnswer(q, match, history = []) {
         " fours and " +
         b.sixes +
         " sixes.",
+      [index + 1],
     );
   }
   if (
@@ -105,6 +128,7 @@ export function scorecardAnswer(q, match, history = []) {
         " — best economy of " +
         ((6 * best.runs) / best.balls).toFixed(2) +
         " runs per over.",
+      bowlingInnings(leaders),
     );
   }
   if (/^(?:(?:what is|what's) (?:the )?)?(?:current )?partnership$/.test(q)) {
@@ -147,24 +171,24 @@ export function scorecardAnswer(q, match, history = []) {
       q,
     )
   ) {
-    const totals = match.innings.flatMap((i) =>
+    const totals = match.innings.flatMap((i, inningsIndex) =>
       i.overTotals.map((runs, index) => ({
         runs,
         over: index + 1,
+        position: inningsIndex + 1,
         team: i.batting.name,
       })),
     );
     if (!totals.length) return card("No over has ended yet.");
     const max = Math.max(...totals.map((o) => o.runs));
+    const leaders = totals.filter((o) => o.runs === max);
     return card(
       "Highest total among ended overs is " +
         max +
         " runs. " +
-        totals
-          .filter((o) => o.runs === max)
-          .map((o) => o.team + " over " + o.over)
-          .join(", ") +
+        leaders.map((o) => o.team + " over " + o.over).join(", ") +
         ".",
+      leaders.map((o) => o.position),
     );
   }
   const scenario =

@@ -16,7 +16,7 @@ test("questions return numeric evidence or a scoped refusal", () => {
   const answer = groundedAnswer("What is the required run rate?", state);
   assert.match(answer.answer, /121 × 6 \/ 120 = 6.05/);
   assert.deepEqual(answer.evidence, [
-    { label: "Scorecard", href: "#scorecard" },
+    { label: "Scorecard", href: "#scorecard-2" },
   ]);
   assert.match(
     groundedAnswer("Who is the top scorer?", state).answer,

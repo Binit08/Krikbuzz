@@ -134,5 +134,9 @@ test(
     assert.equal(recap.highlights.length, 3);
     assert.match(recap.highlights[0].detail, /^Highlight from the scorecard/);
     assert.ok(recap.highlights[0].evidence);
+    assert.deepEqual(
+      recap.highlights.map((item) => item.href),
+      ["#scorecard-1", "#stats-1", "#scorecard-1"],
+    );
   },
 );
