@@ -1,3 +1,4 @@
+import { preferences } from "./storage";
 import { useState, useEffect } from "react";
 import { ArrowUpRight } from "lucide-react";
 export const titles = {
@@ -41,15 +42,15 @@ export function Links({
     </div>
   );
 }
-export function usePref(key: string, initial: string) {
+export function usePref(key: string, initial: string, enabled = true) {
   const [v, set] = useState(initial);
   useEffect(() => {
-    set(localStorage.getItem("kb:" + key) ?? initial);
-  }, [key]);
+    if (enabled) set(preferences.getItem("kb:" + key) ?? initial);
+  }, [key, initial, enabled]);
   return [
     v,
     (value: string) => {
-      localStorage.setItem("kb:" + key, value);
+      preferences.setItem("kb:" + key, value);
       set(value);
     },
   ] as const;

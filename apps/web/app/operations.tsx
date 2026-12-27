@@ -20,8 +20,8 @@ export function Alerts() {
       "serviceWorker" in navigator;
     setPermission(supported ? Notification.permission : "unsupported");
     if (supported)
-      void navigator.serviceWorker
-        .getRegistration()
+      void Promise.resolve()
+        .then(() => navigator.serviceWorker.getRegistration())
         .then((registration) => registration?.pushManager.getSubscription())
         .then((subscription) => setActive(!!subscription))
         .catch(() => {});
@@ -136,6 +136,9 @@ export function Alerts() {
         {!wickets.length && <p>No wickets to show.</p>}
         {wickets.map((ball) => (
           <p key={ball.seq}>
+            <small>
+              Match {ball.cycle} · Innings {ball.innings}
+            </small>
             <a href={"#ball-" + ball.seq}>
               {ball.delivery} · {ball.batsman}
             </a>{" "}

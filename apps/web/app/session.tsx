@@ -1,3 +1,4 @@
+import { tabStorage } from "./storage";
 import {
   createContext,
   useContext,
@@ -60,45 +61,77 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
-    const token = sessionStorage.getItem(storageKey);
+    const token = tabStorage.getItem(storageKey);
     if (!token) {
       setReady(true);
       return;
     }
-    requestJson<{ user: User }>("/api/me", { signal: controller.signal }, token)
-      .then(({ user }) => {
-        if (
-          !controller.signal.aborted &&
-          sessionStorage.getItem(storageKey) === token
-        )
+    let active = true;
+    let pending: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 1000;
+
+    function current() {
+      return active && tabStorage.getItem(storageKey) === token;
+    }
+
+    async function restore() {
+      if (!current() || pending) return;
+      clearTimeout(timer);
+      if (!navigator.onLine) {
+        setReady(true);
+        return;
+      }
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const { user } = await requestJson<{ user: User }>(
+          "/api/me",
+          { signal: controller.signal },
+          token,
+        );
+        if (current()) {
           setSession({ token, user });
-      })
-      .catch((error) => {
-        if (
-          error instanceof ApiError &&
-          error.status === 401 &&
-          sessionStorage.getItem(storageKey) === token
-        )
+          active = false;
+        }
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof ApiError && error.status === 401) {
           clear();
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setReady(true);
-      });
-    return () => controller.abort();
+          active = false;
+        } else if (navigator.onLine) {
+          timer = setTimeout(restore, delay);
+          delay = Math.min(delay * 2, 30000);
+        }
+      } finally {
+        clearTimeout(timeout);
+        pending = undefined;
+        if (!controller.signal.aborted || active) setReady(true);
+      }
+    }
+
+    window.addEventListener("online", restore);
+    void restore();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      pending?.abort();
+      window.removeEventListener("online", restore);
+    };
   }, []);
 
   function clear() {
-    sessionStorage.removeItem("kb:ask-draft");
-    sessionStorage.removeItem("kb:prediction-draft");
-    sessionStorage.removeItem(destinationKey);
-    sessionStorage.removeItem(storageKey);
+    tabStorage.removeItem("kb:ask-draft");
+    tabStorage.removeItem("kb:prediction-draft");
+    tabStorage.removeItem(destinationKey);
+    tabStorage.removeItem(storageKey);
     setSession(null);
   }
 
   function gate(destination: string) {
     if (/^[a-z]+$/.test(destination))
-      sessionStorage.setItem(destinationKey, destination);
+      tabStorage.setItem(destinationKey, destination);
     location.hash = "login";
   }
 
@@ -110,7 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         error instanceof ApiError &&
         error.status === 401 &&
         session &&
-        sessionStorage.getItem(storageKey) === session.token
+        tabStorage.getItem(storageKey) === session.token
       ) {
         clear();
         gate(location.hash.slice(1) || "live");
@@ -120,10 +153,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   function signIn(next: Session) {
-    sessionStorage.setItem(storageKey, next.token);
+    tabStorage.setItem(storageKey, next.token);
     setSession(next);
-    const destination = sessionStorage.getItem(destinationKey);
-    sessionStorage.removeItem(destinationKey);
+    const destination = tabStorage.getItem(destinationKey);
+    tabStorage.removeItem(destinationKey);
     location.hash =
       destination && /^[a-z]+$/.test(destination) ? destination : "me";
   }
