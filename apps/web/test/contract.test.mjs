@@ -79,6 +79,20 @@ test(
     }
     assert.deepEqual(await call("/api/health"), { status: "ok" });
     assert.equal((await call("/api/matches")).matches[0].id, "demo");
+    const earlier = { cycle: 1, result: "Australia won by 16 runs" };
+    const latest = { cycle: 12, result: "India won by 4 wickets" };
+    await pool.query(
+      "INSERT INTO match_results VALUES ('demo', 1, $1), ('demo', 12, $2)",
+      [earlier, latest],
+    );
+    assert.deepEqual((await call(path + "/results")).results, [
+      latest,
+      earlier,
+    ]);
+    assert.deepEqual((await call(path + "/results?cycle=1")).results, [
+      earlier,
+    ]);
+    assert.deepEqual((await call(path + "/results?cycle=99")).results, []);
     const identity = {
       email: "contract@example.test",
       name: "Cricket fan",

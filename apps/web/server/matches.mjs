@@ -201,10 +201,17 @@ export async function matchRoute(pool, request, response, url) {
       balls: await getBalls(pool, id, Math.max(0, row.seq - 30), 30, row.seq),
     });
   } else if (resource === "results") {
-    const { rows } = await pool.query(
-      "SELECT data FROM match_results WHERE match_id = $1 ORDER BY cycle DESC LIMIT 10",
-      [id],
-    );
+    const cycle = url.searchParams.get("cycle");
+    const { rows } =
+      cycle === null
+        ? await pool.query(
+            "SELECT data FROM match_results WHERE match_id = $1 ORDER BY cycle DESC LIMIT 10",
+            [id],
+          )
+        : await pool.query(
+            "SELECT data FROM match_results WHERE match_id = $1 AND cycle = $2",
+            [id, cursor(cycle)],
+          );
     json(response, { results: rows.map(({ data }) => data) });
   } else {
     json(response, { match: current(row) });

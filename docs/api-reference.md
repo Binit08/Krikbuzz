@@ -56,7 +56,7 @@ passwords from 8 to 128 characters. Signup never grants an admin role.
 | `GET` | `/api/matches/:id/balls?before=:seq&limit=25` | Public | `{balls}` older history page; default 25, allowed 1-30. |
 | `GET` | `/api/matches/:id/balls/:seq` | Public | `{ball}` one delivery. |
 | `GET` | `/api/matches/:id/commentary` | Public | `{balls}` latest 30 commentary deliveries. |
-| `GET` | `/api/matches/:id/results` | Public | `{results}` latest 10 completed cycle snapshots. |
+| `GET` | `/api/matches/:id/results` | Public | `{results}` with the latest 10 completed cycles. Pass `?cycle=<number>` for a specific completed cycle. |
 
 The `since` history response is bounded in memory internally and streamed when
 the requested range is large; its JSON shape remains `{balls:[...]}`. `before`
