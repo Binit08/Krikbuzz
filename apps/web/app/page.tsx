@@ -350,7 +350,13 @@ function Delivery({
       id={"ball-" + ball.seq}
       aria-current={selected ? "true" : undefined}
     >
-      <strong className={ballMarkClass(ball)}>{ballMark(ball)}</strong>
+      <strong
+        className={[ballMarkClass(ball), ball.extra && !ball.wicket && "extra"]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {ballMark(ball)}
+      </strong>
       <div>
         <h3>{deliveryLabel(ball, feed)}</h3>
         {showInnings && (

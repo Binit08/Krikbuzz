@@ -388,6 +388,14 @@ mark {
   font-size: 22px;
   background: white;
 }
+.delivery strong.extra {
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+  width: max-content;
+  min-width: 54px;
+  padding-inline: 4px;
+}
 .delivery small {
   display: block;
   text-transform: none;
@@ -832,6 +840,9 @@ dialog p {
   .delivery strong {
     width: 40px;
     height: 40px;
+  }
+  .delivery strong.extra {
+    min-width: 40px;
   }
   .delivery small {
     font-size: 12px;
