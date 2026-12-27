@@ -1,6 +1,7 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { checkControls } from "./check-controls.mjs";
+import { checkHistory } from "./check-history.mjs";
 import { randomUUID } from "node:crypto";
 
 const origin = process.env.TEST_ORIGIN ?? "http://127.0.0.1:3103";
@@ -64,6 +65,18 @@ try {
   await prediction.getByRole("button", { name: "Lock prediction" }).click();
   await page.getByRole("button", { name: /Pick saved/ }).waitFor();
 
+  const fanMessage = page.getByLabel("Fan message");
+  await fanMessage.fill("a".repeat(249));
+  await page.getByLabel("Choose emoji").click();
+  assert.equal(
+    await page.locator(".emojiMenu button").first().isDisabled(),
+    true,
+  );
+  await page.getByLabel("Choose emoji").click();
+  await go("home", ".hero");
+  await go("fans", "article .fans");
+  assert.equal(await fanMessage.inputValue(), "a".repeat(249));
+
   const chatText = "Great over from the browser! " + randomUUID().slice(0, 8);
   await page.getByLabel("Fan message").fill(chatText);
   await page.getByLabel("Choose emoji").click();
@@ -92,8 +105,10 @@ try {
     .filter({ hasText: "Virat Kohli has" })
     .waitFor();
   await page.getByRole("button", { name: "Who is the top scorer?" }).click();
-  await page.getByRole("link", { name: "View Scorecard" }).waitFor();
-  await page.getByRole("link", { name: "View Scorecard" }).click();
+  await page
+    .getByRole("link", { name: /View Scorecard/ })
+    .first()
+    .click();
   await page.getByRole("table", { name: /batting/ }).waitFor();
 
   await page.reload();
@@ -102,6 +117,26 @@ try {
   await page
     .getByRole("heading", { name: "Browser Fan", exact: true })
     .waitFor();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator(".snapshot table").first().waitFor();
+  await context.setOffline(false);
+  await live();
+  await go("me", ".flow[data-view=me]");
+  const profile = page.getByRole("heading", {
+    name: "Browser Fan",
+    exact: true,
+  });
+  await profile.waitFor();
+  await page.route(
+    "**/api/me",
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "Temporary outage" } }),
+    { times: 1 },
+  );
+  await page.reload();
+  await profile.waitFor();
   await page
     .locator(".numbers")
     .getByText("Accuracy", { exact: true })
@@ -201,6 +236,34 @@ try {
     .getByText(/deliveries missed/)
     .first()
     .waitFor();
+  await checkHistory(browser, origin);
+  await page.addInitScript(() => {
+    for (const area of ["sessionStorage", "localStorage", "indexedDB"]) {
+      Object.defineProperty(window, area, {
+        get() {
+          throw new DOMException("Blocked", "SecurityError");
+        },
+      });
+    }
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin + "/#live");
+  await page.reload();
+  await live();
+  await page
+    .locator("aside")
+    .getByLabel("Your question")
+    .fill("Current run rate");
+  await page.getByRole("link", { name: "Open Ask" }).click();
+  await page.waitForFunction(
+    () => document.querySelector("#ask-question")?.value === "Current run rate",
+  );
+  await go("settings", views.settings);
+  await page.getByRole("slider").fill("35");
+  await go("radio", views.radio);
+  await page.waitForFunction(
+    () => document.querySelector('input[type="range"]')?.value === "35",
+  );
   assert.deepEqual(issues, []);
   console.log(
     "Guest access, auth, prediction, chat, reactions, Ask, admin denial, offline reload and rewind passed",

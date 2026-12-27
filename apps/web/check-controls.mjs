@@ -35,9 +35,14 @@ export async function checkControls(page, go, origin) {
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Search feed").fill(" to ");
   assert.ok((await dialog.locator("p").count()) > 0);
+  const matchingDelivery = dialog.locator('a[href^="#ball-"]').first();
+  const deliveryHash = await matchingDelivery.getAttribute("href");
   await dialog.getByLabel("Search feed").fill("no delivery matches this");
   assert.equal(await dialog.locator("p").count(), 0);
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByLabel("Search feed").fill(" to ");
+  await matchingDelivery.click();
+  await page.waitForURL("**/" + deliveryHash);
+  await page.locator(deliveryHash).waitFor();
   assert.equal(await dialog.isVisible(), false);
   await button("Go live").click();
   await button("Krikbuzz").click();
@@ -68,9 +73,33 @@ export async function checkControls(page, go, origin) {
     scrollWidth: element.scrollWidth,
   }));
   assert.ok(pageWidth.scrollWidth <= pageWidth.clientWidth);
+  for (const chart of await page.locator(".bars").all()) {
+    assert.ok(
+      await chart.evaluate((plot) =>
+        Array.from(plot.children).every(
+          (bar) =>
+            bar.getBoundingClientRect().top >= plot.getBoundingClientRect().top,
+        ),
+      ),
+    );
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  await button("Profile").click();
+  await go("live", ".score");
+  await page
+    .locator("aside")
+    .getByLabel("Your question")
+    .fill("What is the score?");
+  await page.getByRole("link", { name: "Open Ask" }).click();
+  assert.equal(
+    await page.locator("#ask-question").inputValue(),
+    "What is the score?",
+  );
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("button", { name: "Profile", exact: true })
+    .click();
   await page.locator(".flow[data-view=me]").waitFor();
   assert.equal(await page.locator(".flow details").count(), 0);
   const adminLogin = page.getByRole("link", { name: /Admin Login/ });
@@ -111,7 +140,15 @@ export async function checkControls(page, go, origin) {
     );
     await page.getByRole("link", { name: "See scorecard" }).click();
     await page.locator(".flow[data-view=results] .tables").waitFor();
+    await page
+      .locator(
+        ".resultScorecard .innings button:first-child[aria-pressed=true]",
+      )
+      .waitFor();
   }
+  await go("result-2147483647", ".flow[data-view=results]");
+  await wait("No completed result is available for this match.");
+  assert.equal(await page.locator(".resultScorecard").count(), 0);
   await go("summary", ".flow[data-view=summary]");
   await page.locator(".flow .record").first().waitFor();
   for (const choice of await page.locator(".flow .tile.lilac button").all()) {
@@ -191,22 +228,40 @@ export async function checkControls(page, go, origin) {
   assert.equal(await page.getByLabel("Commentary language").inputValue(), "1");
   assert.equal(await page.getByRole("slider").inputValue(), "35");
   await page.getByLabel("Commentary language").selectOption("2");
+  await page.getByRole("slider").fill("0");
   await button("Play commentary").click();
   await wait("Streaming commentary");
   await button("Stop").click();
 
+  await page.evaluate(() => {
+    const NativeAudio = window.Audio;
+    window.Audio = class extends NativeAudio {
+      constructor() {
+        super();
+        window.testLiveAudio = this;
+      }
+    };
+  });
   await go("live", ".score");
   const inline = page.locator("aside .radio");
   await inline.getByLabel("Commentary language").selectOption("1");
   await inline.getByRole("button", { name: "Start live commentary" }).click();
   await inline.getByText("Streaming commentary").waitFor();
-  await inline.getByRole("button", { name: "Stop commentary" }).click();
+  assert.equal(await page.evaluate(() => window.testLiveAudio.volume), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .locator(".mobile .radio")
+    .getByRole("button", { name: "Stop commentary" })
+    .click();
+  assert.equal(await page.evaluate(() => window.testLiveAudio.paused), true);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.unroute("**/api/matches/demo/radio/*");
   await page.route("**/api/matches/demo/radio/*", (route) =>
     route.fulfill({ status: 503 }),
   );
   await inline.getByRole("button", { name: "Start live commentary" }).click();
   await inline.getByText("Gemini voice unavailable").waitFor();
+  await inline.getByRole("button", { name: "Start live commentary" }).waitFor();
   await page.unroute("**/api/matches/demo/radio");
   await page.unroute("**/api/matches/demo/radio/*");
 
