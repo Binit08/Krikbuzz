@@ -6,6 +6,31 @@ by an advisory lock. The schema uses additive `CREATE TABLE IF NOT EXISTS`,
 `CREATE INDEX IF NOT EXISTS`, and selected `ALTER TABLE ... ADD COLUMN IF NOT
 EXISTS` statements.
 
+## Entity relationships
+
+This diagram follows the foreign keys for scoring, predictions and fan activity.
+A circle means zero is allowed. A fork means many rows can reference one parent.
+
+```mermaid
+erDiagram
+    direction LR
+    matches ||--o{ balls : records
+    matches ||--o{ match_results : archives
+    balls ||--o| commentary_jobs : queues
+    balls ||--o{ radio_clips : provides
+    matches ||--o{ predictions : receives
+    users ||--o{ predictions : makes
+    predictions ||--o| points_ledger : earns
+    users ||--o{ sessions : opens
+    matches ||--o{ chat_messages : hosts
+    users ||--o{ chat_messages : writes
+    chat_messages ||--o{ chat_reactions : receives
+    users ||--o{ chat_reactions : adds
+```
+
+A ball belongs to a match through its match ID. A clip references both that
+ID and the delivery sequence, so several languages can share one ball.
+
 ## Core entities
 
 | Entity | Purpose | Important invariant |

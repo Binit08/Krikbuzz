@@ -26,6 +26,32 @@ scorecard link in the answer to see that innings. If the simulator has moved
 on to a new match while the answer is open, the link leads to the completed
 match. Recaps also link to the innings they describe.
 
+## AI processing
+
+Ask the Match uses the model only when the built-in parser cannot classify a
+question. For example, a request for the top scorer becomes a calculation over
+the stored batting figures.
+
+```mermaid
+flowchart TD
+    Q["Fan question"] --> P{"Known wording?"}
+    P -->|Yes| C["Run approved calculation"]
+    P -->|No| G{"AI available?"}
+    G -->|Yes| M["Classify with Gemini"]
+    M --> V{"Valid intent?"}
+    V -->|Yes| C
+    G -->|No| R["Explain the limitation"]
+    V -->|No| R
+    D[("Stored scorecard")] --> C
+    C --> A["Answer with evidence links"]
+    classDef success fill:#d9f9b0,stroke:#39601c,color:#152c0c
+    class A success
+```
+
+Classification requires a configured key and remaining daily budget. The server
+checks the intent and any player name, then discards model-written answers. Commentary and innings
+recaps use separate writing and review jobs, each with its own attempt budget.
+
 ## Voice assistant
 
 The browser Speech Recognition API can turn speech into an editable question.

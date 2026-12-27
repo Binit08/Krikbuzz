@@ -1,5 +1,30 @@
 # Architecture
 
+## System architecture
+
+One origin serves the interface, API and live feed. Scoring can continue even
+when optional services are unavailable.
+
+```mermaid
+flowchart TB
+  client["Next.js in the browser"] <-->|HTTPS and WebSocket| server["Node.js server"]
+  client --- cache["IndexedDB and service worker"]
+  server --> api["API and live hub"]
+  server --> engine["T20 simulator"]
+  server --> workers["Background workers"]
+  api <-->|Read and write| db[("PostgreSQL")]
+  engine -->|Commit delivery| db
+  workers <-->|Claim and finish jobs| db
+  workers -.-> ai["Gemini"]
+  workers -.-> push["Web Push"]
+  redis["Redis"] -.->|Wake readers| api
+  classDef core fill:#d9f9b0,stroke:#39601c,color:#152c0c
+  class server,db core
+```
+
+Dotted arrows show optional integrations. The [deployment diagram](operations.md#railway-topology)
+shows how these components run across replicas.
+
 ## Runtime components
 
 The root `Dockerfile` builds the Next.js app from `apps/web` and starts
@@ -31,6 +56,35 @@ upgrade on the same origin.
 The sequence in PostgreSQL is the ordering authority. Redis messages are
 hints, not a second event store. Large replays are kept separate from viewers
 close to the live edge.
+
+## WebSocket replay
+
+Suppose a fan loses connectivity after ball 41. Two balls arrive before
+the browser reconnects. The sequence number tells the server where to resume.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant H as Live hub
+    participant P as PostgreSQL
+    Note over B: Last accepted ball 41
+    Note over P: Balls 42 and 43 committed
+    B->>H: Connect with since=41
+    H->>P: Read committed balls after 41
+    P-->>H: Balls 42 and 43 in order
+    H-->>B: ball 42
+    H-->>B: ball 43
+    H-->>B: score_update at 43
+    Note over B: Live again
+    P-->>H: Notify after commit
+    H->>P: Read next delivery
+    P-->>H: Ball 44
+    H-->>B: ball 44
+    H-->>B: score_update at 44
+```
+
+Replay uses the same delivery sequence across match cycles. See the
+[API reference](api-reference.md) for the connection URL and frame formats.
 
 ## Process startup and background work
 

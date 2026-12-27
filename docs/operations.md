@@ -11,6 +11,33 @@ schema setup and initializes the match.
 The app listens on `HOST` and `PORT`; Railway supplies the port in production.
 The Docker image runs as the non-root `node` user.
 
+## Railway topology
+
+The production web service runs two replicas in Singapore. Each replica
+serves the same app and runs its own simulator loop and background workers.
+
+```mermaid
+flowchart TB
+    fan["Browser"] <-->|HTTPS and WSS| edge["Railway public domain"]
+    subgraph web["Krikbuzz Web"]
+        a["Node replica A"]
+        b["Node replica B"]
+    end
+    edge <--> a
+    edge <--> b
+    a <--> pg[("PostgreSQL")]
+    b <--> pg
+    a <-.-> redis[("Redis")]
+    b <-.-> redis
+    classDef core fill:#d9f9b0,stroke:#39601c,color:#152c0c
+    class pg core
+```
+
+Both replicas share one match clock. A database row lock lets only one
+advance a delivery. Redis carries optional wake-up messages. Railway checks
+`/api/health` before routing traffic to a release. The documentation site
+runs separately on GitHub Pages.
+
 ## Deploying to Railway
 
 Deploy from the repository root and target the intended service/environment
