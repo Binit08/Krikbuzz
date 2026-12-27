@@ -65,12 +65,19 @@ TEST_REDIS_URL=redis://localhost:6379 npm test
 The browser check targets a running production-mode app and uses Chrome:
 
 ```sh
-TEST_ORIGIN=http://127.0.0.1:3103 node check.mjs
+export TEST_ORIGIN=http://127.0.0.1:3103
+node check.mjs
+node check-live.mjs
+node check-pwa.mjs
 ```
 
 `check.mjs` exercises navigation, mobile widths, account flows, predictions,
 chat, Ask, scorecards, audio controls, offline reload, and rewind. It also
-imports `check-controls.mjs`; that helper is not a standalone test command.
+runs the helpers in `check-controls.mjs` and `check-history.mjs`. The latter
+delays a history page while new balls arrive. It checks every sequence number,
+the next page cursor, the selected delivery and the return to a 60-ball window.
+The browser suite also checks blocked storage and recovery from a temporary
+session lookup failure.
 
 `check-live.mjs` opens 50 WebSocket clients by default and checks ordered
 delivery, timing, disconnect, replay, and resumed live delivery. Use

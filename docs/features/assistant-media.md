@@ -19,6 +19,13 @@ receive a refusal. Optional Gemini use only classifies an unfamiliar question
 into an approved calculation; the model does not provide the answer or query
 the database.
 
+### Following an answer
+
+During a chase, the leading batter may belong to the first innings. Open the
+scorecard link in the answer to see that innings. If the simulator has moved
+on to a new match while the answer is open, the link leads to the completed
+match. Recaps also link to the innings they describe.
+
 ## Voice assistant
 
 The browser Speech Recognition API can turn speech into an editable question.

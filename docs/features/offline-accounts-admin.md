@@ -11,6 +11,18 @@ time.
 The snapshot can be stale. Offline mode does not provide live updates, submit
 predictions, send chat, or guarantee access to all historical deliveries.
 
+### Session recovery
+
+When a signed-in fan reloads offline, the app keeps the tab’s saved token.
+It checks the session again when connectivity returns. Temporary server errors
+trigger retries with increasing delays. An HTTP 401 clears the saved session
+and the fan must sign in again.
+
+If the browser blocks web storage, preferences and session changes stay in
+memory for the current page. Reloading can lose those changes. If IndexedDB
+is unavailable, the live feed still works online but the app cannot save a
+fresh offline scorecard.
+
 ## Wicket alerts
 
 Wicket alerts use the browser's Web Push API and require:
