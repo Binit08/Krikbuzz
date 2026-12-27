@@ -2,7 +2,7 @@
 
 [![Krikbuzz checks](https://github.com/Binit08/Krikbuzz/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Binit08/Krikbuzz/actions/workflows/checks.yml)
 
-**[Watch the live demo](https://krikbuzz-web-production.up.railway.app/#live)** · [Match history](https://krikbuzz-web-production.up.railway.app/#history) · [Documentation](docs/index.md) · [API reference](docs/api-reference.md)
+**[Watch the live demo](https://krikbuzz-web-production.up.railway.app/#live)** · [Match history](https://krikbuzz-web-production.up.railway.app/#history) · [Documentation](https://binit08.github.io/Krikbuzz/) · [API reference](docs/api-reference.md)
 
 Follow a simulated India–Australia T20 match, ball by ball. Rewind a wicket while the score keeps moving, predict the next over, or ask who scored the most runs and check the answer against the scorecard.
 
@@ -20,6 +20,10 @@ The simulator uses the [24 June 2024 playing XIs](https://www.cricketworld.com/c
 | Predictions | Sign in and pick a runs range before the first ball of the over. An exact pick earns 10 points and an adjacent pick earns 3. |
 
 Guests can watch without an account. The [public judge login](https://krikbuzz-web-production.up.railway.app/#judge-login) displays shared demo credentials. Its pause, resume and step controls affect everyone watching.
+
+## Architecture diagrams
+
+[System overview](https://binit08.github.io/Krikbuzz/architecture/#system-architecture) · [WebSocket replay](https://binit08.github.io/Krikbuzz/architecture/#websocket-replay) · [Database relationships](https://binit08.github.io/Krikbuzz/data-model/#entity-relationships) · [AI processing](https://binit08.github.io/Krikbuzz/features/assistant-media/#ai-processing) · [Railway deployment](https://binit08.github.io/Krikbuzz/operations/#railway-topology)
 
 ## How the live feed works
 

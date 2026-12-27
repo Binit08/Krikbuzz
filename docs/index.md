@@ -17,6 +17,16 @@ select **Go live**. From Match history, choose a completed match and compare
 the two innings. Sign in to ask “Who is the top scorer?” and follow the
 answer to the scorecard.
 
+## Diagram guide
+
+| Question | Diagram |
+| --- | --- |
+| What runs in the browser and on the server? | [System architecture](architecture.md#system-architecture) |
+| How does a disconnected fan catch up? | [WebSocket replay](architecture.md#websocket-replay) |
+| How are deliveries, picks and points related? | [Entity relationships](data-model.md#entity-relationships) |
+| Where do answers get their numbers? | [AI processing](features/assistant-media.md#ai-processing) |
+| How do two replicas share one match? | [Railway topology](operations.md#railway-topology) |
+
 ## Start here
 
 | If you are... | Read... |
@@ -58,3 +68,7 @@ Before submitting documentation changes, build the site with:
 ```sh
 python3 -m mkdocs build --strict
 ```
+
+On pushes to `main`, GitHub Actions publishes the strict build to
+[GitHub Pages](https://binit08.github.io/Krikbuzz/). Pull requests build the site
+without publishing. MkDocs Material renders the Mermaid diagrams in the browser.
